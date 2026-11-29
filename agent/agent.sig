@@ -1,1 +1,1 @@
-{"seq":1795938902,"msig":"SGexYyFw1Hlus934kyr2C1N4jkRxBIjobzLpIInch/zUQeJ2MS6/ykosVbEG5i22Hi0kFGOloYysgyCID3z3BQ==","legacy":"rlvfXtYzI34VED4CUK+cyZQ/a7DsBXoF5dbTEWfCOsiaMp9yZAHprMiQhye+N7RZNT4SixeljFVX9KZb68TPBw=="}
+{"seq":1795942096,"msig":"c7B8eCEXGMqMK8widtcUs0UYkDNgrtgDiSXPzMXAKULTWMnAYhYx85NgbxY+fZP/QvWi00/Asw+QUm8LZzaeCg==","legacy":"rlvfXtYzI34VED4CUK+cyZQ/a7DsBXoF5dbTEWfCOsiaMp9yZAHprMiQhye+N7RZNT4SixeljFVX9KZb68TPBw=="}
