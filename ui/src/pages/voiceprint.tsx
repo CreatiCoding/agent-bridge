@@ -24,7 +24,11 @@ const STEPS: { kind: Kind; title: string; how: string; script?: string; goal: nu
     kind: 'enroll',
     title: '1. 내 목소리 등록',
     how: '조용한 곳에서, 대화 모드를 쓸 때처럼 폰을 들고 평소 말투로 30초 넘게 말해 주세요. 아래 글을 읽어도 돼요.',
-    script: '오늘은 아침에 커피를 마시고 밀린 일을 정리했어요. 점심에는 근처 식당에서 국밥을 먹었고, 오후에는 서버 로그를 보면서 느린 부분을 찾았어요. 저녁에는 산책을 조금 하고 내일 할 일을 메모해 두었어요. 요즘은 음성으로 대화하는 기능을 만들고 있는데 생각보다 재미있어요.',
+    script:
+      '오늘은 아침에 커피를 마시고 밀린 일을 정리했어요. 점심에는 근처 식당에서 국밥을 먹었고, 오후에는 서버 로그를 보면서 느린 부분을 찾았어요. 저녁에는 산책을 조금 하고 내일 할 일을 메모해 두었어요. ' +
+      '요즘은 음성으로 대화하는 기능을 만들고 있는데 생각보다 재미있어요. 말로 일을 시키면 손이 자유로워서, 걸으면서도 배포 상태를 묻고 로그를 확인할 수 있거든요. ' +
+      '주말에는 친구들과 등산을 가기로 했어요. 날씨가 맑으면 정상에서 김밥을 먹고, 비가 오면 근처 카페에서 책을 읽으려고요. ' +
+      '하나, 둘, 셋, 넷, 다섯. 월요일, 화요일, 수요일. 가나다라마바사, 아자차카타파하.',
     goal: 30,
     unit: '초',
   },
@@ -39,18 +43,39 @@ const STEPS: { kind: Kind; title: string; how: string; script?: string; goal: nu
   {
     kind: 'mix',
     title: '3. 다른 소리와 겹쳐 말하기',
-    how: '영상이나 TV 에서 사람 말소리를 틀어 두고 그 위에 2번처럼 말해 주세요. 소리를 크게, 작게 바꿔 가며, 몇 개는 내 말 중간에 영상 소리가 나오게. 옆 사람과 동시에 말해도 좋아요.',
+    how: '영상이나 TV 에서 사람 말소리를 틀어 두고 그 위에 아래 말을 해 주세요. 소리를 크게, 작게 바꿔 가며, 몇 개는 내 말 중간에 영상 소리가 나오게. 옆 사람과 동시에 말해도 좋아요.',
+    script: '이거 다시 해 줘 · 테스트 돌려 봐 · 지금 몇 시야? · 그 파일 열어서 보여 줘 · 아까 그 오류 원인이 뭐였지? · 정리해서 리포트로 올려 줘',
     goal: 15,
     unit: '개',
   },
   {
     kind: 'other',
     title: '4. 남 목소리만 (선택)',
-    how: '나는 말하지 않고, 영상 속 사람이나 옆 사람 목소리만 들어가게 1분쯤.',
+    how: '나는 말하지 않고, 영상 속 사람이나 옆 사람 목소리만 들어가게 1분쯤. 옆 사람이 있으면 아래 말을 읽어 달라고 해 주세요.',
+    script: '응 · 계속해 · 로그 확인해 줘 · 배포 상태 어때? · 오늘 할 일 목록 정리해서 보여 줘',
     goal: 10,
     unit: '개',
   },
 ]
+
+/** 확인해 보기 (1.565): one phrase's verdict, shown at once and not kept. */
+interface Tried {
+  at: number
+  enrolled: boolean
+  verdict: 'me' | 'other' | 'mix' | 'short' | 'none' | ''
+  score?: number
+  overlap?: number
+  speech?: number
+}
+
+const VERDICT: Record<Tried['verdict'], { tone: 'green' | 'red' | 'amber' | 'grey'; text: string }> = {
+  me: { tone: 'green', text: '나예요' },
+  other: { tone: 'red', text: '다른 사람이에요' },
+  mix: { tone: 'amber', text: '다른 목소리가 섞였어요' },
+  short: { tone: 'grey', text: '너무 짧아 판단하지 않아요' },
+  none: { tone: 'grey', text: '아직 등록이 없어요' },
+  '': { tone: 'grey', text: '알 수 없어요' },
+}
 
 const MODES: { value: Mode; label: string }[] = [
   { value: 'off', label: '끔' },
@@ -61,7 +86,8 @@ const MODES: { value: Mode; label: string }[] = [
 export function VoiceprintCard() {
   const [s, setS] = useState<VpStatus | null>(null)
   const [err, setErr] = useState<unknown>(null)
-  const [rec, setRec] = useState<{ kind: Kind; sent: number; sec: number; busy: number } | null>(null)
+  const [rec, setRec] = useState<{ kind: Kind | 'try'; sent: number; sec: number; busy: number } | null>(null)
+  const [tries, setTries] = useState<Tried[]>([])
   const listen = useRef<LiveListen | null>(null)
   const chain = useRef<Promise<void>>(Promise.resolve())
   const load = () => (setErr(null), get<VpStatus>('/api/voiceprint').then(setS, (e) => setErr(e ?? true)))
@@ -72,11 +98,14 @@ export function VoiceprintCard() {
   if (err) return <LoadError what="내 목소리 상태를" error={err} onRetry={load} />
   if (!s) return <Spinner />
 
-  const upload = (kind: Kind, p: Phrase) => {
+  const upload = (kind: Kind | 'try', p: Phrase) => {
     setRec((r) => (r ? { ...r, busy: r.busy + 1 } : r))
     chain.current = chain.current.then(async () => {
       try {
-        setS(await post<VpStatus>('/api/voiceprint', { op: 'add', kind, audio: p.audio }))
+        if (kind === 'try') {
+          const r = await post<Omit<Tried, 'at'>>('/api/voiceprint', { op: 'check', audio: p.audio })
+          setTries((t) => [{ ...r, at: Date.now() }, ...t].slice(0, 10))
+        } else setS(await post<VpStatus>('/api/voiceprint', { op: 'add', kind, audio: p.audio }))
         setRec((r) => (r ? { ...r, sent: r.sent + 1, sec: r.sec + p.sec } : r))
       } catch (e) {
         toast(errorText(e), { tone: 'bad' })
@@ -84,7 +113,7 @@ export function VoiceprintCard() {
       setRec((r) => (r ? { ...r, busy: r.busy - 1 } : r))
     })
   }
-  const start = async (kind: Kind) => {
+  const start = async (kind: Kind | 'try') => {
     listen.current?.close()
     // Made inside the press: Safari only lets sound start from the person's own touch.
     const l = new LiveListen()
@@ -178,6 +207,45 @@ export function VoiceprintCard() {
           </div>
         )
       })}
+      <div className="stack" style={{ borderTop: '1px solid var(--line)', paddingTop: 10, gap: 6 }}>
+        <div style={{ fontSize: 'var(--fs-medium)' }}>5. 확인해 보기</div>
+        <div className="muted" style={{ fontSize: 'var(--fs-small)' }}>
+          누가 말하든 한마디씩 바로 판정해 보여 줘요. 나, 옆 사람, 영상 소리를 번갈아 들려주며 확인해 보세요. 이 소리는 남기지 않아요.
+        </div>
+        <div className="hstack" style={{ justifyContent: 'flex-end', alignItems: 'center', gap: 8 }}>
+          {rec?.kind === 'try' ? (
+            <span className="muted" style={{ fontSize: 'var(--fs-small)' }} aria-live="polite">
+              듣는 중{rec.busy ? ' · 판정하는 중' : ''}
+            </span>
+          ) : null}
+          {rec?.kind === 'try' ? (
+            <Button size="sm" tone="primary" onClick={stop}>
+              멈추기
+            </Button>
+          ) : (
+            <Button size="sm" disabled={!!rec || !s.reachable || !s.enrolled} onClick={() => void start('try')}>
+              확인 시작
+            </Button>
+          )}
+        </div>
+        {tries.length ? (
+          <div className="stack" style={{ gap: 4 }} aria-live="polite">
+            {tries.map((t) => {
+              const v = VERDICT[t.verdict] ?? VERDICT['']
+              return (
+                <div key={t.at} className="hstack" style={{ alignItems: 'center', gap: 8, fontSize: 'var(--fs-small)' }}>
+                  <Badge tone={v.tone}>{v.text}</Badge>
+                  <span className="muted">
+                    {t.score != null ? `점수 ${t.score.toFixed(2)}` : ''}
+                    {t.overlap != null ? ` · 겹침 ${Math.round(t.overlap * 100)}%` : ''}
+                    {t.speech != null ? ` · 말소리 ${t.speech.toFixed(1)}초` : ''}
+                  </span>
+                </div>
+              )
+            })}
+          </div>
+        ) : null}
+      </div>
       <div className="hstack" style={{ justifyContent: 'flex-end', borderTop: '1px solid var(--line)', paddingTop: 10 }}>
         <Button size="sm" tone="danger" disabled={!!rec} onClick={() => void remove()}>
           녹음 모두 지우기

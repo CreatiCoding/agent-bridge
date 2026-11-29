@@ -76,8 +76,9 @@ func vpStatus(uid string) M {
 	return out
 }
 
-// apiVoiceprint: GET the person's voiceprint state; POST {op: add, kind, audio} records, {op: mode, mode} chooses,
-// {op: delete} forgets every recording and the voiceprint on the voice server.
+// apiVoiceprint: GET the person's voiceprint state; POST {op: add, kind, audio} records, {op: check, audio} says
+// at once whether a phrase is the person alone (not kept), {op: mode, mode} chooses, {op: delete} forgets every
+// recording and the voiceprint on the voice server.
 func apiVoiceprint(res *Res, req *Req, uid string, get, post bool) {
 	needVoiceprint()
 	if get {
@@ -117,6 +118,24 @@ func apiVoiceprint(res *Res, req *Req, uid string, get, post bool) {
 		}
 		logLine("voice", "내 목소리 녹음 "+kind+" "+strconv.FormatFloat(jsNum(r["sec"]), 'f', 1, 64)+"초")
 		jsonRes(res, 200, vpStatus(uid))
+	case "check":
+		// 확인해 보기 (1.565): the verdict on one phrase, shown at once; the phrase is not kept.
+		audio := strField(b, "audio")
+		if audio == "" || len(audio) > VP_AUDIO_MAX || !b64Re.MatchString(audio) {
+			refuse(400, "녹음이 비었거나 너무 길어요")
+		}
+		r, status := vpAsk("check", M{"who": vpWho(uid), "audio": audio})
+		if status != 200 {
+			refuseX(502, orStr(r["error"], "목소리 서버가 확인하지 못했어요"), M{"code": "voiceprint"})
+		}
+		out := M{"ok": true, "enrolled": r["enrolled"] == true, "verdict": strField(r, "verdict")}
+		for _, k := range []string{"score", "overlap", "speech", "sec", "ms"} {
+			if f, ok := r[k].(float64); ok {
+				out[k] = f
+			}
+		}
+		logLine("voice", "내 목소리 확인해 보기 "+strconv.FormatFloat(jsNum(r["sec"]), 'f', 1, 64)+"초 → "+strField(r, "verdict"))
+		jsonRes(res, 200, out)
 	case "delete":
 		if _, status := vpAsk("delete", M{"who": vpWho(uid)}); status != 200 {
 			refuse(502, "목소리 서버에서 지우지 못했어요. 잠시 뒤 다시 해 주세요")
@@ -129,7 +148,7 @@ func apiVoiceprint(res *Res, req *Req, uid string, get, post bool) {
 		logLine("voice", "내 목소리 녹음 모두 지움")
 		jsonRes(res, 200, vpStatus(uid))
 	default:
-		refuse(400, "op 는 add, mode, delete 중 하나예요")
+		refuse(400, "op 는 add, check, mode, delete 중 하나예요")
 	}
 }
 

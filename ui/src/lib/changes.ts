@@ -26,8 +26,21 @@ export interface Release {
 
 export const CHANGES: Release[] = [
   {
+    version: '1.565',
+    date: '2026-11-29',
+    changes: [
+      {
+        kind: 'added',
+        scope: ['ui', 'server'],
+        text: '내 목소리 확인해 보기: 설정 → 음성 → 내 목소리의 "5. 확인해 보기" 에서 누가 말하든 한마디씩 "나예요·다른 사람이에요·다른 목소리가 섞였어요" 를 점수와 함께 바로 보여 줘요(소리는 남기지 않아요). 등록 글을 더 길게, 3·4번에도 읽을 말을 넣었어요',
+        refs: ['REQ-F-928', 'IF-296'],
+      },
+    ],
+  },
+  {
     version: '1.564',
     date: '2026-11-29',
+    commit: '1ad7358',
     changes: [
       {
         kind: 'added',

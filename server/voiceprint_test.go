@@ -110,6 +110,18 @@ func TestVoiceprintOptInAndRecording(t *testing.T) {
 	eq(t, m["mode"], "filter")
 	eq(t, vpMode("u1"), "filter")
 
+	// 확인해 보기 (1.565): the verdict at once, from the check route, nothing kept.
+	verdict = "other"
+	code, m = vpCall(t, "POST", "/api/voiceprint", `{"op":"check","audio":"UklGRg=="}`)
+	eq(t, code, 200)
+	eq(t, m["verdict"], "other")
+	eq(t, m["score"], 0.31)
+	eq(t, m["enrolled"], true)
+	eq(t, (*got)[len(*got)-1]["path"], "/v1/voiceprint/check")
+	eq(t, (*got)[len(*got)-1]["who"], any(vpWho("u1")))
+	code, _ = vpCall(t, "POST", "/api/voiceprint", `{"op":"check","audio":""}`)
+	eq(t, code, 400)
+
 	code, m = vpCall(t, "POST", "/api/voiceprint", `{"op":"delete"}`)
 	eq(t, code, 200)
 	eq(t, m["mode"], "off")
