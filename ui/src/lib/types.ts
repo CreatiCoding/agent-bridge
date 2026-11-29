@@ -428,6 +428,8 @@ export interface Features {
   sessionMove: boolean
   webpush: boolean
   voice: boolean
+  /** 1.564 (REQ-F-928): 내 목소리만 works on this server (the flag, voice and the operator's voice server). */
+  voiceprint?: boolean
   preview: boolean
   skills: boolean
   slack: boolean

@@ -351,6 +351,8 @@ func featuresOf() M {
 		modes = append(modes, m)
 	}
 	out["permissionModes"] = modes
+	// 내 목소리만 (REQ-F-928): only where it can work (the flag, voice, and the operator's voice server).
+	out["voiceprint"] = voiceprintOn()
 	// What a codex session may be started with besides codex's default (REQ-F-854).
 	out["codexSandboxes"] = anyList(cfgGet("features.codexSandboxes").([]string))
 	out["codexApprovals"] = anyList(cfgGet("features.codexApprovals").([]string))

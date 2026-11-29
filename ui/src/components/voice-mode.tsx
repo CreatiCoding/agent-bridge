@@ -226,7 +226,11 @@ export function VoiceMode({
       if (g === gen.current) setErr(null)
     } catch (e) {
       const code = e instanceof ApiError ? String(e.data.code ?? '') : ''
-      if (code !== 'silent') {
+      // 내 목소리만 (REQ-F-928): another voice, or a mix, is let go quietly, like silence; the record says why.
+      if (code === 'notme') {
+        const why = e instanceof ApiError && e.data.why === 'mix' ? 'mix' : 'other'
+        rec = { at: Date.now(), raw: '', text: '', sec: p.sec, notMe: why }
+      } else if (code !== 'silent') {
         state = 'bad'
         if (g === gen.current) setErr({ title: VOICE_CODE_TITLE[code] ?? '받아쓰지 못했어요', detail: (e as Error).message })
       }

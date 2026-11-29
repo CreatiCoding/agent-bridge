@@ -7,6 +7,8 @@ import type { Host, VoiceHost, VoicePrefs } from '../lib/types'
 import { canPreview, clearVoiceRecent, getVoiceDevice, getVoiceRecent, KEY_LABEL, TALK_RATES, listMics, micError, setVoiceDevice, setVoicePrefs, useVoicePrefs, type VoiceDevice } from '../lib/voice'
 import { Badge, Button, CardHead, Field, LoadError, NO_AUTOFILL, Segmented, Spinner, Switch } from '../kit'
 import { toast } from '../kit/overlay'
+import { voiceprintOn } from '../lib/features'
+import { VoiceprintCard } from './voiceprint'
 
 const MODELS = [
   { value: 'large-v3-turbo-q5_0', label: 'large-v3-turbo (q5, 574 MB) · 기본' },
@@ -222,6 +224,7 @@ function Recent() {
             {r.ms?.total ? ` · 맥에서 ${(r.ms.total / 1000).toFixed(1)}초` : ''}
             {r.snr != null ? ` · 소음의 ${r.snr}배` : ''}
             {r.room ? ` · 주변 소리로 보고 안 보냄(${r.room === 'far' ? '작음' : '짧음'})` : ''}
+            {r.notMe ? ` · ${r.notMe === 'mix' ? '다른 목소리가 섞여' : '다른 사람 목소리라'} 안 받아씀` : ''}
           </div>
           <div style={{ fontSize: 'var(--fs-small)' }}>
             <span className="muted">원문</span> {r.raw || '(없음)'}
@@ -259,6 +262,12 @@ export function VoiceSettings() {
         <CardHead title="이 기기" help="이 브라우저에만 저장돼요." />
         <DeviceVoice />
       </section>
+      {voiceprintOn() ? (
+        <section className="card-box">
+          <CardHead title="내 목소리" help="대화 모드에서 내 목소리만 받아쓰게 해요. 녹음과 성문은 운영자의 목소리 서버(맥)에만 있고, 이 서버에는 남지 않아요. 대화를 봉인하는 기계와 이 기기와 짝지은 기계의 말은 보내지 않아요." />
+          <VoiceprintCard />
+        </section>
+      ) : null}
       <section className="card-box">
         <CardHead title="최근 결과" help="원문(받아쓴 그대로)과 다듬은 글을 비교해요. 맥의 에이전트 폴더에도 voice.log 로 남아요." />
         <Recent />

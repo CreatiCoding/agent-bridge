@@ -194,7 +194,7 @@ func TestFeaturesOffAtAPI(t *testing.T) {
 	withCfg(t, "features:\n  webpush: false\n  voice: false\n  skills: false\n  slack: false\n  reports: false\n  permissionModes: [plan]\n")
 	code, body := callAPI(t, "GET", "/api/me", "")
 	eq(t, code, 200)
-	jeq(t, oget(js(body), "features"), `{"background":true,"codexApprovals":["on-request","never"],"codexNetwork":true,"codexSandboxes":["read-only","workspace-write"],"permissionModes":["default","plan"],"preview":true,"proxyLogin":false,"remoteKeys":true,"reports":false,"sessionMove":true,"skills":false,"slack":false,"voice":false,"webpush":false}`, body)
+	jeq(t, oget(js(body), "features"), `{"background":true,"codexApprovals":["on-request","never"],"codexNetwork":true,"codexSandboxes":["read-only","workspace-write"],"permissionModes":["default","plan"],"preview":true,"proxyLogin":false,"remoteKeys":true,"reports":false,"sessionMove":true,"skills":false,"slack":false,"voice":false,"voiceprint":false,"webpush":false}`, body)
 	// Who is signed in, and how (REQ-F-824: an extension's settings section gets them).
 	uid, _ := oget(js(body), "uid").(string)
 	ok(t, uid != "", body)

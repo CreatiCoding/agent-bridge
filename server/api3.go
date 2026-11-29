@@ -127,6 +127,8 @@ func apiSessions(req *Req, res *Res, u *url.URL, uid string) bool {
 		if audio == "" || !b64Re.MatchString(audio) {
 			refuse(400, "녹음이 비어 있어요")
 		}
+		// 내 목소리만 (REQ-F-928): another voice, or a mix, is not written (in filter mode).
+		vpCheck(uid, meta, b["away"] != false, audio)
 		hostID := speechHost(uid, meta, b["away"] != false)
 		over := cleanVoiceHost(mget(prefsOf(uid)["voiceHosts"], hostID))
 		model := over["model"]

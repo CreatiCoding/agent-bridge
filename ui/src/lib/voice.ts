@@ -82,6 +82,8 @@ export interface VoiceResult {
   /** 대화 모드 (REQ-F-909): how far over the room it was, and 'far' or 'short' when it was taken for the room. */
   snr?: number
   room?: 'far' | 'short'
+  /** 내 목소리만 (REQ-F-928): not written, another voice ('other') or the person's with another over it ('mix'). */
+  notMe?: 'other' | 'mix'
 }
 export const getVoiceRecent = () => readLs<VoiceResult[]>(RECENT, [])
 export const addVoiceRecent = (r: VoiceResult) => writeLs(RECENT, [r, ...getVoiceRecent()].slice(0, 20))

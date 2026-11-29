@@ -26,8 +26,21 @@ export interface Release {
 
 export const CHANGES: Release[] = [
   {
+    version: '1.564',
+    date: '2026-11-29',
+    changes: [
+      {
+        kind: 'added',
+        scope: ['ui', 'server'],
+        text: '내 목소리만: 설정 → 음성 → 내 목소리에서 내 목소리를 녹음해 두면, 음성 모드에서 다른 사람 목소리나 다른 목소리가 섞인 소리는 받아쓰지 않아요("거르기"). "점수만 기록" 은 모두 받아쓰고 판정만 남겨요. 녹음은 운영자의 목소리 서버에만 있어요. 운영자가 bridge.yaml features.voiceprint 와 목소리 서버를 켠 서버에서만 보여요',
+        refs: ['REQ-F-928', 'IF-296', 'IF-214'],
+      },
+    ],
+  },
+  {
     version: '1.563',
     date: '2026-11-25',
+    commit: '202bb5d',
     changes: [
       {
         kind: 'fixed',

@@ -723,6 +723,9 @@ func apiPrefs(req *Req, res *Res, u *url.URL, uid string) bool {
 		}
 		jsonRes(res, 200, skillsView(uid))
 		return true
+	case "/api/voiceprint":
+		apiVoiceprint(res, req, uid, get, post)
+		return true
 	case "/api/prefs/voice":
 		if post {
 			needFeature("voice")

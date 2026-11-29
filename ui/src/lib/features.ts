@@ -20,6 +20,9 @@ export const proxyLogin = () => current?.proxyLogin === true || current?.backgro
 /** This page is served by a Mac's own local server (local --full, REQ-F-925): it offers to go back to the site. */
 export const localServer = () => current?.localFull === true
 
+/** 내 목소리만 (REQ-F-928): only when the server says it works there (an older server says nothing: off). */
+export const voiceprintOn = () => current?.voiceprint === true
+
 /** What a Codex session may be started with besides codex's default (REQ-F-854); an older server says nothing (all). */
 export const codexFeatures = () => ({ sandboxes: current?.codexSandboxes, approvals: current?.codexApprovals, network: current?.codexNetwork })
 
