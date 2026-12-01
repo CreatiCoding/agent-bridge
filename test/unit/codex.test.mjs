@@ -6,7 +6,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { CAPS, CLAUDE, can, isClaude, pickRunner, runnerBrief, runnerIdOf } from '../../agent/runners.mjs'
-import { CODEX, CODEX_EFFORTS, codexEffortOk, codexArgs, parseCodexMode, codexModeStr, codexBoxHas, codexHome, codexIdle, codexStatus, codexModels, codexModelOk, CODEX_MODELS_MAX, codexScreenBody, codexWritingPreview, CODEX_PREVIEW_MAX, convertLine, reasoningText, REASONING_MAX, codexUsage, codexAutoAnswer, codexAutoRisk, codexEditFiles, codexMcpArgs, codexApprovalSig, parseMcpApproval, codexQuestion, codexOptionKind, MCP_APPROVAL_UNKNOWN, findNewRollout, findRollout, hiddenUserText, parseApproval, APPROVAL_UNKNOWN, rolloutId, syncMirror, toolUse, trustDialog, turnOpenAt, slashEchoes, slashOutput, codexPager, codexPicker, listRollouts, rolloutInfo } from '../../agent/codex.mjs'
+import { CODEX, CODEX_EFFORTS, codexEffortOk, codexArgs, parseCodexMode, codexModeStr, codexBoxHas, codexHome, codexIdle, codexStatus, codexModels, codexModelOk, codexRunModel, CODEX_MODELS_MAX, codexScreenBody, codexWritingPreview, CODEX_PREVIEW_MAX, convertLine, reasoningText, REASONING_MAX, codexUsage, codexAutoAnswer, codexAutoRisk, codexEditFiles, codexMcpArgs, codexApprovalSig, parseMcpApproval, codexQuestion, codexOptionKind, MCP_APPROVAL_UNKNOWN, findNewRollout, findRollout, hiddenUserText, parseApproval, APPROVAL_UNKNOWN, rolloutId, syncMirror, toolUse, trustDialog, turnOpenAt, slashEchoes, slashOutput, codexPager, codexPicker, listRollouts, rolloutInfo } from '../../agent/codex.mjs'
 
 const ID = '019a2b3c-4d5e-7f60-8a9b-0c1d2e3f4a5b'
 
@@ -475,6 +475,14 @@ test('codexWritingPreview: the answer codex is writing, read off a 40-column scr
   assert.equal(codexWritingPreview('• 앞 답\n\n› 다음 질문\n\n› Ask Codex to do anything\n', 40), '')
   assert.equal(codexWritingPreview('', 40), '')
   assert.equal(codexWritingPreview(`• ${'가'.repeat(CODEX_PREVIEW_MAX + 10)}\n› x\n`).length, CODEX_PREVIEW_MAX)
+})
+
+test('codexRunModel: a model picked in 세션 설정 wins at every start, 새로고침 included (REQ-F-930, 1.571)', () => {
+  assert.equal(codexRunModel('gpt-6.2-astra', 'gpt-6.2-sol'), 'gpt-6.2-astra')
+  assert.equal(codexRunModel('', 'gpt-6.2-sol'), undefined, "'' is codex's default")
+  assert.equal(codexRunModel(undefined, 'gpt-6.2-sol'), 'gpt-6.2-sol', 'no pick: the model it ran')
+  assert.equal(codexRunModel(undefined, 'claude-opus-5-5'), undefined, 'never a Claude model')
+  assert.equal(codexRunModel('a b', 'gpt-6.2-sol'), undefined)
 })
 
 test('codexModels: the models codex lists in its /model picker, from models_cache.json (REQ-F-930)', () => {

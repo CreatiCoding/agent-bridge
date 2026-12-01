@@ -33,6 +33,14 @@ export function rolloutId(file) {
 export const CODEX_MODEL_RE = /^[\w.-]{1,60}$/
 /** A model a codex session may be set to from the page (REQ-F-930): codex's name shape, never a Claude one. */
 export const codexModelOk = (v) => typeof v === 'string' && CODEX_MODEL_RE.test(v) && !/^claude/i.test(v)
+/**
+ * The model codex starts with (REQ-F-930): the one picked in 세션 설정 when there is a pick ('' = codex's default,
+ * undefined), else the one it ran with. Only a name codex takes and not a Claude one.
+ */
+export const codexRunModel = (picked, current) => {
+  const m = typeof picked === 'string' ? picked : current
+  return codexModelOk(m) ? m : undefined
+}
 /** The most models the Mac lists for the page. */
 export const CODEX_MODELS_MAX = 30
 

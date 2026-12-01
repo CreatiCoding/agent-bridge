@@ -1042,8 +1042,10 @@ func convert(meta *Sess, lines []string) []any {
 			} else if k == "model" {
 				// The model actually answering differs in family from the one asked for: what was asked for is stale.
 				// A model of no Claude family (Codex's GPT, after 실행기 전환) differs from every Claude one (1.569).
+				// Another runner (Codex) has no model asked for apart from the one it runs: what answered is shown
+				// (1.571: a model picked as codex's default kept the earlier GPT one on the chip).
 				lm := meta.str("launchModel")
-				if lm != "" && family(lm) != "" && family(lm) != family(mstr(e, "model")) {
+				if lm != "" && (runnerOf(meta) != "" || (family(lm) != "" && family(lm) != family(mstr(e, "model")))) {
 					meta.set("launchModel", "")
 				}
 				meta.set("model", e["model"])

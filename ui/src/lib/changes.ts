@@ -26,8 +26,21 @@ export interface Release {
 
 export const CHANGES: Release[] = [
   {
+    version: '1.571',
+    date: '2026-12-01',
+    changes: [
+      {
+        kind: 'fixed',
+        scope: ['agent', 'server'],
+        text: '세션 설정에서 고른 Codex 모델이 새로고침에 적용되지 않던 것: 새로고침이 예전 모델로 codex 를 띄웠어요. 이제 새로고침·다시 열기 모두 고른 모델로 뜨고, 칩은 실제로 답한 모델을 보여요',
+        refs: ['REQ-F-930', 'REQ-F-476'],
+      },
+    ],
+  },
+  {
     version: '1.570',
     date: '2026-12-01',
+    commit: '13e7faf',
     changes: [
       {
         kind: 'added',
