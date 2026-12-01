@@ -13,7 +13,7 @@ import (
 var runnerIDRe = regexp.MustCompile(`^[a-z][a-z0-9-]{0,15}$`)
 
 // RUNNER_CAPS: what a runner may say it can do; anything else it sends is dropped (agent/runners.mjs CAPS).
-var RUNNER_CAPS = []string{"hooks", "cards", "bridgeTools", "model", "effort", "mode", "autoAllow", "fork", "move", "account", "compact", "trim", "skills", "btw", "todos", "preview", "adopt", "routing", "chrome", "sessionMd", "zeropty"}
+var RUNNER_CAPS = []string{"hooks", "cards", "bridgeTools", "model", "effort", "mode", "autoAllow", "fork", "lightfork", "move", "account", "compact", "trim", "skills", "btw", "todos", "preview", "adopt", "routing", "chrome", "sessionMd", "zeropty"}
 
 // cleanRunners: the runners a Mac said it has, as kept on its host: at most 8, ids and caps from the known shapes.
 func cleanRunners(v any) any {
@@ -190,10 +190,10 @@ func mustCodexMode(v any) string {
 }
 
 // runnerOps: what a session's page may ask that needs one of a runner's caps (sessionPost op → cap).
-var runnerOps = map[string]string{"setting": "model", "trimlog": "trim", "lightfork": "fork", "fork": "fork", "btw": "btw", "cwd": "move"}
+var runnerOps = map[string]string{"setting": "model", "trimlog": "trim", "lightfork": "lightfork", "fork": "fork", "btw": "btw", "cwd": "move"}
 
 // runnerDoCaps: the bridge commands (`:compact`, `:model` …) and the cap each needs.
-var runnerDoCaps = map[string]string{"compact": "compact", "model": "model", "effort": "effort", "mode": "mode", "auto": "autoAllow", "lightfork": "fork", "fork": "fork", "btw": "btw", "trimlog": "trim", "todos": "todos"}
+var runnerDoCaps = map[string]string{"compact": "compact", "model": "model", "effort": "effort", "mode": "mode", "auto": "autoAllow", "lightfork": "lightfork", "fork": "fork", "btw": "btw", "trimlog": "trim", "todos": "todos"}
 
 // runnerGate refuses what a session's runner cannot do (the page hides it; this is for every other way in).
 func runnerGate(meta *Sess, op string, b M) {

@@ -1277,8 +1277,10 @@ func forkOp(res *Res, uid string, meta *Sess) {
 	hostID = liveHost(meta)
 	sid := uuidv4()
 	over := launchOver(uid)
+	runner := runnerOf(meta)
 	lm := over["model"]
-	if !truthy(lm) {
+	// A Codex copy (REQ-F-931) runs the original's model: the person's default is a Claude one.
+	if !truthy(lm) || runner != "" {
 		lm = meta.get("launchModel")
 		if !truthy(lm) {
 			lm = ""
@@ -1289,6 +1291,15 @@ func forkOp(res *Res, uid string, meta *Sess) {
 		acc = ""
 	}
 	cp := newMeta(uid, sid, hostID, M{"cwd": meta.get("cwd"), "title": jsSliceTo(title, 80), "manualTitle": true, "launchModel": lm, "autoPush": meta.get("autoPush"), "account": acc})
+	// The copy runs where the original runs, as it was set (REQ-F-931): its runner and Codex's own settings.
+	if runner != "" {
+		setRunner(cp, runner)
+		for _, k := range []string{"codexMode", "codexEffort", "codexModel"} {
+			if v, ok := meta.get(k).(string); ok {
+				cp.set(k, v)
+			}
+		}
+	}
 	st := noState()
 	st["alive"] = true
 	st["phase"] = "starting"

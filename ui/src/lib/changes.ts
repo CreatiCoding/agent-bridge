@@ -26,8 +26,21 @@ export interface Release {
 
 export const CHANGES: Release[] = [
   {
+    version: '1.573',
+    date: '2026-12-02',
+    changes: [
+      {
+        kind: 'added',
+        scope: ['ui', 'server', 'agent'],
+        text: 'Codex 세션도 복제해요: ⋯ → 복제가 같은 폴더에 새 세션을 만들어 codex fork 로 띄워요. 모델·생각 수준·샌드박스·승인 설정과 지금까지의 대화가 그대로 따라가고, 원래 세션은 계속 돌아요. 가벼운 복제는 Claude Code 세션만이에요',
+        refs: ['REQ-F-931', 'REQ-F-851'],
+      },
+    ],
+  },
+  {
     version: '1.572',
     date: '2026-12-02',
+    commit: '8ffc0ed',
     changes: [
       {
         kind: 'fixed',

@@ -364,7 +364,8 @@ function sessionMenuAll(s: Session, opts: { groups?: { id: string; name: string 
       icon: 'fork',
       hint: '같은 대화에서 갈라진 새 세션',
       disabled: !alive,
-      onSelect: async () => (await confirmCopyMode(s)) && act(() => sessionPost<{ ok: true; id: string }>(s, 'fork'), '복제한 세션을 띄웠어요').then((r) => r && openSession(r.id, 'fork')),
+      // A Codex copy runs as the original was set (REQ-F-931): the person's Claude Code launch mode does not apply.
+      onSelect: async () => (s.runner === 'codex' || (await confirmCopyMode(s))) && act(() => sessionPost<{ ok: true; id: string }>(s, 'fork'), '복제한 세션을 띄웠어요').then((r) => r && openSession(r.id, 'fork')),
     },
     {
       id: 'lightfork',

@@ -22,7 +22,9 @@ test('a session with no runner, or claude, is Claude Code and can do everything'
 test('another runner can do only what it says, and nothing once its Mac no longer has it', () => {
   const runners = { codex: CODEX }
   assert.ok(can({ runner: 'codex' }, 'cards', runners))
-  for (const cap of ['fork', 'model', 'mode', 'move', 'compact', 'trim', 'bridgeTools', 'btw', 'skills']) assert.equal(can({ runner: 'codex' }, cap, runners), false, cap)
+  // 복제 yes (REQ-F-931, codex fork); 가벼운 복제 no (it asks the session for SESSION.md, Claude Code's way).
+  assert.ok(can({ runner: 'codex' }, 'fork', runners))
+  for (const cap of ['lightfork', 'model', 'mode', 'move', 'compact', 'trim', 'bridgeTools', 'btw', 'skills']) assert.equal(can({ runner: 'codex' }, cap, runners), false, cap)
   assert.equal(can({ runner: 'codex' }, 'cards', {}), false)
   for (const cap of CODEX.caps) assert.ok(CAPS.includes(cap), cap)
 })
@@ -34,7 +36,7 @@ test('a new session names a runner this Mac has, or gets Claude Code', () => {
   assert.equal(pickRunner('codex', ['claude']), null)
   assert.equal(pickRunner('../x', ['claude', '../x']), null)
   assert.equal(pickRunner({}, ['claude']), null)
-  assert.deepEqual(runnerBrief(CODEX, '0.166.0'), { id: 'codex', name: 'Codex', version: '0.166.0', caps: ['cards', 'autoAllow'] })
+  assert.deepEqual(runnerBrief(CODEX, '0.166.0'), { id: 'codex', name: 'Codex', version: '0.166.0', caps: ['cards', 'autoAllow', 'fork'] })
   assert.equal('version' in runnerBrief(CLAUDE), false)
 })
 
@@ -46,6 +48,10 @@ test('codex starts with its own process, the folder trusted for this run, and no
   const flat = a.join(' ')
   for (const no of ['--dangerously-bypass-approvals-and-sandbox', '--full-auto', 'approval_policy', 'sandbox_mode']) assert.ok(!flat.includes(no), no)
   assert.deepEqual(codexArgs({ resume: ID }).slice(0, 2), ['resume', ID])
+  // 복제 (REQ-F-931): `codex fork <id>`; a resume wins (the copy found its own rollout).
+  assert.deepEqual(codexArgs({ fork: ID }).slice(0, 2), ['fork', ID])
+  assert.deepEqual(codexArgs({ resume: ID, fork: ID }).slice(0, 2), ['resume', ID])
+  assert.throws(() => codexArgs({ fork: '../x' }), /올바르지/)
   assert.throws(() => codexArgs({ resume: '../../etc' }), /올바르지/)
   assert.ok(!codexArgs({ model: 'a b; rm' }).includes('-m'))
 })
@@ -195,6 +201,9 @@ test('the rollout of a codex just started is found by folder, time and origin; o
     assert.equal(findNewRollout({ root, cwd: '/w', since, taken: new Set() })?.id, ID)
     assert.equal(findNewRollout({ root, cwd: '/w', since, taken: new Set([ID]) }), null)
     assert.equal(findNewRollout({ root, cwd: '/w', since: Date.now() + 60_000, taken: new Set() }), null)
+    // 복제 (REQ-F-931): a copy takes only the rollout forked from its original, and a fork of another is not it.
+    assert.equal(findNewRollout({ root, cwd: '/w', since, taken: new Set(), forkOf: ID })?.id, forked)
+    assert.equal(findNewRollout({ root, cwd: '/w', since, taken: new Set(), forkOf: other }), null)
     assert.equal(path.basename(findRollout(root, other)), `rollout-2026-11-03T01-02-03-${other}.jsonl`)
     assert.equal(findRollout(root, '../x'), null)
   } finally {

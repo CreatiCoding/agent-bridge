@@ -509,7 +509,7 @@ const SITE_ORIGIN = doctorOnly ? '' : new URL(config.site).origin
  */
 const sessions = new Map(Object.entries(readJson(sessionsPath, {})))
 const saveSessions = () =>
-  writeJson(sessionsPath, Object.fromEntries([...sessions].map(([id, s]) => [id, { cwd: s.cwd, tmux: s.tmux, ...(s.mux === 'zeropty' ? { mux: 'zeropty' } : {}), ...(s.mux === 'zeropty' && s.zsock ? { zsock: s.zsock } : {}), autoPush: s.autoPush, autoAllow: !!s.autoAllow, ...(s.autoAllow && s.allowAll ? { allowAll: true } : {}), ...(s.autoAllow && s.autoAllowSigned ? { autoAllowSigned: true } : {}), conv: s.conv, model: s.model, effort: s.effort, mode: s.mode, ...(s.chrome === false ? { chrome: false } : {}), sysPrompt: s.sysPrompt, launchedAt: s.launchedAt, ...(s.aliveAt ? { aliveAt: s.aliveAt } : {}), ...(s.alive === false ? { alive: false } : {}), ...(s.held?.length ? { held: s.held } : {}), ...(s.refreshAfter ? { refreshAfter: true } : {}), ...(s.lineBase ? { lineBase: s.lineBase } : {}), ...(s.mdFile ? { mdFile: s.mdFile } : {}), ...(s.account ? { account: s.account } : {}), ...(s.forkOf ? { forkOf: s.forkOf } : {}), ...(s.worktreeGone ? { worktreeGone: s.worktreeGone } : {}), ...(s.here ? { here: s.here } : {}), ...(s.bridgeTools ? { bridgeTools: s.bridgeTools } : {}), ...(s.routing ? { routing: s.routing } : {}), ...(s.turnEndAt ? { turnEndAt: s.turnEndAt } : {}), ...(s.tidyNoticeAt ? { tidyNoticeAt: s.tidyNoticeAt } : {}), ...(s.past ? { past: s.past } : {}), ...(reopenOf(s).size ? { reopenFor: [...reopenOf(s)] } : {}), ...(isClaude(s) ? {} : { runner: s.runner, ...(s.rollout ? { rollout: s.rollout } : {}), ...(s.codexMode ? { codexMode: s.codexMode } : {}), ...(s.codexEffort ? { codexEffort: s.codexEffort } : {}), ...(typeof s.codexModel === 'string' ? { codexModel: s.codexModel } : {}) }) }])))
+  writeJson(sessionsPath, Object.fromEntries([...sessions].map(([id, s]) => [id, { cwd: s.cwd, tmux: s.tmux, ...(s.mux === 'zeropty' ? { mux: 'zeropty' } : {}), ...(s.mux === 'zeropty' && s.zsock ? { zsock: s.zsock } : {}), autoPush: s.autoPush, autoAllow: !!s.autoAllow, ...(s.autoAllow && s.allowAll ? { allowAll: true } : {}), ...(s.autoAllow && s.autoAllowSigned ? { autoAllowSigned: true } : {}), conv: s.conv, model: s.model, effort: s.effort, mode: s.mode, ...(s.chrome === false ? { chrome: false } : {}), sysPrompt: s.sysPrompt, launchedAt: s.launchedAt, ...(s.aliveAt ? { aliveAt: s.aliveAt } : {}), ...(s.alive === false ? { alive: false } : {}), ...(s.held?.length ? { held: s.held } : {}), ...(s.refreshAfter ? { refreshAfter: true } : {}), ...(s.lineBase ? { lineBase: s.lineBase } : {}), ...(s.mdFile ? { mdFile: s.mdFile } : {}), ...(s.account ? { account: s.account } : {}), ...(s.forkOf ? { forkOf: s.forkOf } : {}), ...(s.worktreeGone ? { worktreeGone: s.worktreeGone } : {}), ...(s.here ? { here: s.here } : {}), ...(s.bridgeTools ? { bridgeTools: s.bridgeTools } : {}), ...(s.routing ? { routing: s.routing } : {}), ...(s.turnEndAt ? { turnEndAt: s.turnEndAt } : {}), ...(s.tidyNoticeAt ? { tidyNoticeAt: s.tidyNoticeAt } : {}), ...(s.past ? { past: s.past } : {}), ...(reopenOf(s).size ? { reopenFor: [...reopenOf(s)] } : {}), ...(isClaude(s) ? {} : { runner: s.runner, ...(s.rollout ? { rollout: s.rollout } : {}), ...(s.codexMode ? { codexMode: s.codexMode } : {}), ...(s.codexEffort ? { codexEffort: s.codexEffort } : {}), ...(typeof s.codexModel === 'string' ? { codexModel: s.codexModel } : {}), ...(s.forkFrom && !s.rollout ? { forkFrom: s.forkFrom } : {}) }) }])))
 
 /** Counters and last-seen facts reported in every health message. */
 const stats = { sent: 0, commands: 0, lastCommand: null, lastError: null, lastTail: null, pageConnectedAt: null, pageConnects: 0, tools: {} }
@@ -1872,11 +1872,13 @@ async function launchCodex(sid, s, opts) {
   const runModel = codexRunModel(s.codexModel, s.model)
   if (runModel) s.model = runModel
   else delete s.model
-  const args = codexArgs({ resume: s.rollout || null, model: s.model, effort: s.codexEffort, mode: s.codexMode, cwd: s.cwd, prompt: Array.isArray(opts) ? undefined : opts?.prompt })
+  // A copy (복제, REQ-F-931) starts with `codex fork <the original's rollout>` until its own rollout is found.
+  const args = codexArgs({ resume: s.rollout || null, fork: s.rollout ? null : s.forkFrom || null, model: s.model, effort: s.codexEffort, mode: s.codexMode, cwd: s.cwd, prompt: Array.isArray(opts) ? undefined : opts?.prompt })
   const clean = 'unset ZEROPTY_SOCK CLAUDECODE CLAUDE_PID CLAUDE_EFFORT CLAUDE_CODE_CHILD_SESSION CLAUDE_CODE_ENTRYPOINT CLAUDE_CODE_EXECPATH CLAUDE_CODE_MESSAGING_SOCKET CLAUDE_CODE_MESSAGING_TOKEN CLAUDE_CODE_SESSION_ATTENDED CLAUDE_CODE_SESSION_ID CLAUDE_CODE_SSE_PORT'
   // The `-c` before the positional arguments: `codex resume <id>` takes the same options after its name.
-  const head = args[0] === 'resume' ? ['resume', args[1]] : []
-  const rest = args[0] === 'resume' ? args.slice(2) : args
+  const sub = args[0] === 'resume' || args[0] === 'fork'
+  const head = sub ? [args[0], args[1]] : []
+  const rest = sub ? args.slice(2) : args
   const cmd = `${clean}; ${shq(CODEX_BIN)} ${head.map(shq).join(' ')} -c "$(cat ${shq(promptFile)})" ${rest.map(shq).join(' ')}; echo "[codex exited $?]"; sleep 6`
   // The agent reads the rollouts where this codex writes them: a CODEX_HOME the agent has goes to the terminal too.
   const home = process.env.CODEX_HOME ? ['-e', `CODEX_HOME=${process.env.CODEX_HOME}`] : []
@@ -1895,6 +1897,46 @@ async function launchCodex(sid, s, opts) {
 }
 
 /**
+ * 복제 of a codex session (REQ-F-931): a new session in the same folder, started with `codex fork <its rollout>` and the
+ * original's model, effort, sandbox and approval. Codex writes the copy a rollout of its own with only what comes after
+ * (it names the original in forked_from_id), so the conversation so far comes from the copied log, and the copy's
+ * rollout is the one forked from this one (findNewRollout forkOf). The original goes on.
+ */
+async function forkCodex(reqId, sid, from, { newSid, sysPrompt, copyLog }) {
+  const rollout = typeof from.rollout === 'string' && CODEX_ID_RE.test(from.rollout) ? from.rollout : null
+  if (!rollout) throw new Error('이 codex 세션은 아직 대화가 시작되지 않아 복제할 수 없어요')
+  const s = {
+    runner: 'codex',
+    cwd: from.cwd,
+    autoPush: from.autoPush !== false,
+    conv: newSid,
+    sysPrompt: String(sysPrompt ?? from.sysPrompt ?? '').slice(0, 8000),
+    forkFrom: rollout,
+    ...(from.codexMode ? { codexMode: from.codexMode } : {}),
+    ...(codexEffortOk(from.codexEffort) ? { codexEffort: from.codexEffort } : {}),
+    ...(typeof from.codexModel === 'string' ? { codexModel: from.codexModel } : {}),
+    ...(codexModelOk(from.model) ? { model: from.model } : {}),
+  }
+  keepSignedAllow(s, from)
+  resetRuntime(s)
+  fs.rmSync(mirrorPath(newSid), { force: true })
+  sessions.set(newSid, s)
+  try {
+    await launch(newSid, s, [])
+  } catch (e) {
+    sessions.delete(newSid)
+    throw e
+  }
+  saveSessions()
+  // The log so far comes along, its cards not (their buttons belong to the original). No transcript line is copied:
+  // the copy's mirror starts empty, so there are no ids for the server to skip.
+  if (Number.isInteger(copyLog)) storeFor(hereLink()).copy(sid, newSid, copyLog)
+  emit({ t: 'opened', reqId, sid: newSid, ok: true, cwd: s.cwd, warnings: [], account: '', uuids: [] })
+  agentHook('session.create', newSid, s.cwd)
+  log('info', 'fork', `codex 복제: ${rollout.slice(0, 8)} 에서`, newSid)
+}
+
+/**
  * Codex's rollout → the session's mirror, then the turn from what codex wrote: task_started opens it, task_complete
  * and turn_aborted close it. The rollout of a codex just started is found by its folder and start time, and its id
  * becomes the session's conversation (said to the server like a /clear, `conv`).
@@ -1903,7 +1945,7 @@ function codexSync(sid, s) {
   if (!s.rollout) {
     if (!s.launchedAt || s.alive === false) return
     const taken = new Set([...sessions.values()].map((x) => x.rollout).filter(Boolean))
-    const found = findNewRollout({ root: codexRoot(), cwd: s.cwd, since: s.launchedAt, taken })
+    const found = findNewRollout({ root: codexRoot(), cwd: s.cwd, since: s.launchedAt, taken, forkOf: s.forkFrom || null })
     if (!found) return
     s.rollout = found.id
     s.conv = found.id
@@ -1911,7 +1953,7 @@ function codexSync(sid, s) {
     saveSessions()
     log('info', 'session', `codex 대화 → ${found.id.slice(0, 8)}`, sid)
     // A session switched over from Claude Code (실행기 전환, REQ-F-891) keeps its name.
-    emit({ t: 'conv', sid, conv: found.id, replay: false, ...(s.past ? { keepTitle: true } : {}) })
+    emit({ t: 'conv', sid, conv: found.id, replay: false, ...(s.past || s.forkFrom ? { keepTitle: true } : {}) })
   }
   if (!s.rolloutFile || !fs.existsSync(s.rolloutFile)) s.rolloutFile = findRollout(codexRoot(), s.rollout)
   if (!s.rolloutFile) return
@@ -5083,6 +5125,7 @@ const commands = {
       // A session that is being reopened is copied once it is back: its transcript is in use until then.
       for (let i = 0; i < 60 && from.refreshing; i++) await sleep(500)
       tail(sid, from)
+      if (!isClaude(from)) return void (await forkCodex(reqId, sid, from, { newSid, sysPrompt, copyLog }))
       const s = { cwd: from.cwd, autoPush: from.autoPush, conv: newSid, sysPrompt: String(sysPrompt ?? from.sysPrompt ?? '').slice(0, 8000), ...(from.model ? { model: from.model } : {}), ...(from.effort ? { effort: from.effort } : {}), ...(from.mode ? { mode: from.mode } : {}), ...(from.chrome === false ? { chrome: false } : {}), ...(from.account ? { account: from.account } : {}), ...launchOver(defaults) }
       keepSignedAllow(s, from)
       setRouting(s, routing === undefined ? from.routing : routing)
@@ -5124,7 +5167,7 @@ const commands = {
     const from = sessions.get(sid)
     const fail = (error, more = {}) => emit({ t: 'opened', reqId, sid: newSid, ok: false, error, ...more })
     if (!from) return fail('이 맥에 그 세션이 없습니다')
-    if (!can(from, 'fork', RUNNERS)) return fail('이 실행기의 세션은 복제할 수 없어요')
+    if (!can(from, 'lightfork', RUNNERS)) return fail('이 실행기의 세션은 가벼운 복제를 할 수 없어요')
     if (from.lightforking) return fail('이미 가벼운 복제를 하고 있습니다')
     from.lightforking = true
     try {

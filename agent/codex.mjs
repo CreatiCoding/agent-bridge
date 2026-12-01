@@ -11,7 +11,8 @@ import path from 'node:path'
 import crypto from 'node:crypto'
 import { riskyCall, bridgeSelfCall } from './guard.mjs'
 
-export const CODEX = Object.freeze({ id: 'codex', name: 'Codex', caps: Object.freeze(['cards', 'autoAllow']) })
+// 복제 (REQ-F-931): `codex fork`. 가벼운 복제 (lightfork) is Claude Code's alone: it asks the session for SESSION.md.
+export const CODEX = Object.freeze({ id: 'codex', name: 'Codex', caps: Object.freeze(['cards', 'autoAllow', 'fork']) })
 
 /** Where codex keeps its conversations: $CODEX_HOME (as the agent was started with), else ~/.codex. */
 export const codexHome = (env = process.env, home = os.homedir()) => (env.CODEX_HOME && path.isAbsolute(env.CODEX_HOME) ? env.CODEX_HOME : path.join(home, '.codex'))
@@ -103,13 +104,17 @@ export const codexModeStr = (m) => (!m || (!m.sandbox && !m.approval) ? '' : `${
  * terminal's (tmux -c), not an argument. Nothing here comes from the server unchecked: the id and the model are
  * checked by shape, the prompt is one argument, and the sandbox and approval are only the ones parseCodexMode takes
  * (never danger-full-access or the bypass flag).
- * @param {{ resume?: string|null, model?: string, effort?: string, prompt?: string, instructions?: string, mode?: string }} o
+ * @param {{ resume?: string|null, fork?: string|null, model?: string, effort?: string, prompt?: string, instructions?: string, mode?: string }} o
  */
-export function codexArgs({ resume = null, model, effort, prompt, instructions, cwd, mode } = {}) {
+export function codexArgs({ resume = null, fork = null, model, effort, prompt, instructions, cwd, mode } = {}) {
   const out = []
   if (resume) {
     if (!CODEX_ID_RE.test(resume)) throw new Error('codex 대화 id 가 올바르지 않아요')
     out.push('resume', resume)
+  } else if (fork) {
+    // 복제 (REQ-F-931): a new conversation that starts from that one; codex writes a rollout of its own for it.
+    if (!CODEX_ID_RE.test(fork)) throw new Error('codex 대화 id 가 올바르지 않아요')
+    out.push('fork', fork)
   }
   // Its own process, not a client of codex's background daemon: closing the session's terminal ends its work, as with
   // claude (with the daemon a turn went on after the terminal was gone). No update check at start.
@@ -168,7 +173,7 @@ export function rolloutMeta(file) {
     const o = JSON.parse(buf.subarray(0, end < 0 ? n : end).toString('utf8'))
     if (o?.type !== 'session_meta') return null
     const p = o.payload ?? {}
-    return { id: String(p.id ?? p.session_id ?? ''), cwd: String(p.cwd ?? ''), at: Date.parse(p.timestamp ?? o.timestamp) || 0, originator: String(p.originator ?? ''), threadSource: String(p.thread_source ?? 'user'), forked: !!(p.forked_from_id || p.history_base) }
+    return { id: String(p.id ?? p.session_id ?? ''), cwd: String(p.cwd ?? ''), at: Date.parse(p.timestamp ?? o.timestamp) || 0, originator: String(p.originator ?? ''), threadSource: String(p.thread_source ?? 'user'), forked: !!(p.forked_from_id || p.history_base), forkedFrom: String(p.forked_from_id ?? '') }
   } catch {
     return null
   } finally {
@@ -179,9 +184,11 @@ export function rolloutMeta(file) {
 /**
  * The rollout a codex that this agent just started is writing: one made in the session's folder after it started,
  * that no other session has. Codex picks its own id (it takes none from outside), so the file is found, not named.
- * @param {{ root: string, cwd: string, since: number, taken: Set<string> }} o
+ * A copy (복제, REQ-F-931) started with `codex fork <forkOf>` writes a rollout that says it was forked from forkOf:
+ * only that one is taken for it, and no fork for any other session.
+ * @param {{ root: string, cwd: string, since: number, taken: Set<string>, forkOf?: string|null }} o
  */
-export function findNewRollout({ root, cwd, since, taken }) {
+export function findNewRollout({ root, cwd, since, taken, forkOf = null }) {
   let best = null
   for (const f of recentFiles(root, 1)) {
     const id = rolloutId(f)
@@ -195,7 +202,7 @@ export function findNewRollout({ root, cwd, since, taken }) {
     if (st.birthtimeMs < since - 2000 && st.mtimeMs < since) continue
     const m = rolloutMeta(f)
     // The terminal codex's own thread: not one it starts for itself (a title) or a fork.
-    if (!m || m.id !== id || m.cwd !== cwd || m.at < since - 2000 || m.originator !== 'codex-tui' || m.threadSource !== 'user' || m.forked) continue
+    if (!m || m.id !== id || m.cwd !== cwd || m.at < since - 2000 || m.originator !== 'codex-tui' || m.threadSource !== 'user' || (forkOf ? m.forkedFrom !== forkOf : m.forked)) continue
     if (!best || m.at < best.at) best = { file: f, id, at: m.at }
   }
   return best
