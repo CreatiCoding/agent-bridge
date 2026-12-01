@@ -35,7 +35,7 @@ import { ZEROPTY, zeroptyPaths, zeroptyInstalled, installZeropty, muxOf, pickMux
 import { CLAUDE, isClaude, can, pickRunner, runnerBrief } from './runners.mjs'
 import { ExposureRunner, EXPOSURE_FIRST_MS, EXPOSURE_EVERY_MS } from './exposure.mjs'
 import { Adapters, adapterInput } from './adapters.mjs'
-import { CODEX, CODEX_ID_RE, codexArgs, codexAutoAnswer, codexAutoRisk, codexApprovalSig, parseCodexMode, codexModeStr, codexEffortOk, sessionsRoot, findRollout, findNewRollout, listRollouts, rolloutInfo, rolloutMeta, syncMirror, codexIdle, codexStatus, codexBoxHas, codexQuestion, codexOptionKind, trustDialog, CODEX_WORKING_RE, slashEchoes, slashOutput, codexPager, codexPicker } from './codex.mjs'
+import { CODEX, CODEX_ID_RE, codexArgs, codexAutoAnswer, codexAutoRisk, codexApprovalSig, parseCodexMode, codexModeStr, codexEffortOk, sessionsRoot, findRollout, findNewRollout, listRollouts, rolloutInfo, rolloutMeta, syncMirror, codexIdle, codexStatus, codexBoxHas, codexQuestion, codexOptionKind, trustDialog, CODEX_WORKING_RE, slashEchoes, slashOutput, codexPager, codexPicker, parseCodexLoginStatus, parseDeviceAuth, lastWords } from './codex.mjs'
 import { WORKING_RE, COMPACTING_RE, stuckState, inputBoxHas, detectEffort, detectPermissionMode, detectContext, transcriptTurnLooksOpen, transcriptQuietMs, TURN_STALE_MS, transcriptHasPrompt, normalizeMessage, mostlyEnglish, screenNote, mdMaxOf, sysDialogOpen } from './screen.mjs'
 
 const VERSION = '0.2.0'
@@ -1492,7 +1492,7 @@ async function hello(link = hereLink()) {
   // at: when its conversation last moved, so a server that was away shows it (REQ-F-927).
   for (const [id, s] of sessions) list.push({ id, cwd: s.cwd, autoPush: s.autoPush !== false, conv: s.conv || id, alive: await alive(s), account: s.account ?? '', seq: st.tailSeq(id), at: lastLineAt(transcriptPath(s, id)) })
   const local = link.kind === 'local'
-  emitTo(link, { t: 'hello', caps: ['store', 'newAllow', 'adapters', 'adapterSign', 'snapParts', 'listed', ...(canTranslate() ? ['translate'] : []), ...(hasQwen(STATE_DIR) ? ['talkVoice'] : []), ...(localFullNow().groups ? ['groups', 'marks'] : [])], version: VERSION, build: BUILD, hostId: config.hostId, name: config.name, kind: config.kind, home: HOME, info: { node: process.version, os: `${os.type()} ${os.release()}` }, sessions: list, ws: wsIdsOf(link), trust: local ? { ...trustInfo(), mode: 'off', seal: false, localFull: true } : trustInfo(), localUi: localInfo(), runners: runnerList() })
+  emitTo(link, { t: 'hello', caps: ['store', 'newAllow', 'adapters', 'adapterSign', 'snapParts', 'listed', ...(canTranslate() ? ['translate'] : []), ...(hasQwen(STATE_DIR) ? ['talkVoice'] : []), ...(localFullNow().groups ? ['groups', 'marks'] : [])], version: VERSION, build: BUILD, hostId: config.hostId, name: config.name, kind: config.kind, home: HOME, info: { node: process.version, os: `${os.type()} ${os.release()}` }, sessions: list, ws: wsIdsOf(link), trust: local ? { ...trustInfo(), mode: 'off', seal: false, localFull: true } : trustInfo(), localUi: localInfo(), runners: runnerList(), ...(codexVersion ? { codexAuth: codexAuthBrief() } : {}) })
   exposureOnHello()
 }
 /** Hello again to every linked server. */
@@ -1720,6 +1720,7 @@ function probeCodex() {
     const v = err ? null : (/(\d+\.\d+\.\d+[\w.-]*)/.exec(String(out)) ?? [])[1] ?? null
     const tmuxOk = v ? (await run('tmux', ['-V'])).ok : false
     const now = v && tmuxOk ? v : null
+    if (now) void checkCodexAuth()
     if (now === codexVersion) return
     codexVersion = now
     log('info', 'runner', now ? `codex ${now} 를 세션 실행기로 쓸 수 있음` : 'codex 를 쓸 수 없음 (없거나 응답하지 않음, 또는 tmux 없음)')
@@ -1728,6 +1729,89 @@ function probeCodex() {
 }
 setTimeout(probeCodex, 1500).unref()
 setInterval(probeCodex, 600_000).unref()
+// ChatGPT sign-in for codex (REQ-F-929): what `codex login status` says, and codex's own device-code sign-in started
+// from the page. The agent never reads codex's auth.json; codex keeps the sign-in where it always does ($CODEX_HOME).
+let codexAuth = { loggedIn: null, method: '' }
+/** The sign-in in progress, or the last one's failure: {child, url, code, expiresAt, error, out}. */
+let codexSignIn = null
+const codexAuthBrief = () => {
+  const l = codexSignIn
+  return { ...codexAuth, signingIn: !!l?.child, ...(l?.child && l.code ? { url: l.url, code: l.code, expiresAt: l.expiresAt } : {}), ...(l?.error ? { error: l.error } : {}) }
+}
+let codexAuthSent = ''
+function pushCodexAuth() {
+  const brief = codexAuthBrief()
+  const j = JSON.stringify(brief)
+  if (j === codexAuthSent || !anyWelcomed()) return
+  codexAuthSent = j
+  emit({ t: 'codexAuth', auth: brief })
+}
+const codexEnv = () => ({ ...claudeEnv(), NO_COLOR: '1' })
+/** Asked with the version (start, every 10 minutes) and after each sign-in step. */
+function checkCodexAuth() {
+  return new Promise((resolve) =>
+    execFile(CODEX_BIN, ['login', 'status'], { timeout: 8000, env: codexEnv() }, (err, out, errOut) => {
+      const r = parseCodexLoginStatus(`${out ?? ''}\n${errOut ?? ''}`)
+      // A timeout says nothing about the sign-in: what was known stays.
+      if (r.loggedIn !== null || !err?.killed) codexAuth = r
+      pushCodexAuth()
+      resolve(codexAuth)
+    }),
+  )
+}
+/** Starts `codex login --device-auth` and waits (20 s at most) for the address and the code it prints. */
+async function startCodexSignIn() {
+  if (!codexVersion) throw new Error('이 맥에서 codex 를 쓸 수 없어요 (설치돼 있지 않거나 응답하지 않아요)')
+  stopCodexSignIn()
+  const child = spawn(CODEX_BIN, ['login', '--device-auth'], { cwd: HOME, env: codexEnv(), stdio: ['ignore', 'pipe', 'pipe'] })
+  const st = { child, url: '', code: '', expiresAt: 0, error: '', out: '', cancelled: false }
+  codexSignIn = st
+  const read = (b) => {
+    st.out = (st.out + String(b)).slice(-16_000)
+    if (st.code) return
+    const p = parseDeviceAuth(st.out)
+    if (!p) return
+    Object.assign(st, { url: p.url, code: p.code, expiresAt: Date.now() + p.minutes * 60_000 })
+    pushCodexAuth()
+  }
+  child.stdout.on('data', read)
+  child.stderr.on('data', read)
+  // codex gives up when its code expires (15 minutes); this is only a floor under a codex that hangs.
+  const timer = setTimeout(() => child.kill('SIGTERM'), 20 * 60_000)
+  timer.unref?.()
+  let over = false
+  let endedWith
+  const ended = new Promise((resolve) => (endedWith = resolve))
+  const finish = (rc, failed) => {
+    if (over) return
+    over = true
+    clearTimeout(timer)
+    st.child = null
+    if (failed) st.error = failed
+    else if (!st.cancelled && rc !== 0) st.error = lastWords(st.out) || `codex login 이 끝났어요 (${rc})`
+    log(rc === 0 ? 'info' : 'warn', 'account', rc === 0 ? 'Codex ChatGPT 로그인 완료' : st.cancelled ? 'Codex ChatGPT 로그인 취소' : `Codex ChatGPT 로그인 실패: ${st.error}`)
+    if (codexSignIn === st && !st.error) codexSignIn = null
+    endedWith(rc)
+    void checkCodexAuth()
+  }
+  child.on('close', (rc) => finish(rc, ''))
+  // Not started at all (gone since the probe): there may be no 'close' after it.
+  child.on('error', (e) => finish(-1, `codex 를 띄우지 못했어요: ${e.message}`.slice(0, 200)))
+  const until = Date.now() + 20_000
+  while (!st.code && st.child && Date.now() < until) await sleep(200)
+  if (!st.code) {
+    if (st.child) stopCodexSignIn()
+    else await ended
+    throw new Error(st.error || '로그인 주소를 받지 못했어요. 잠시 뒤 다시 해 주세요')
+  }
+  log('info', 'account', 'Codex ChatGPT 로그인 시작 (기기 코드)')
+  return st
+}
+function stopCodexSignIn() {
+  const st = codexSignIn
+  codexSignIn = null
+  if (st?.child) (st.cancelled = true), st.child.kill('SIGTERM')
+}
 /** The runners this Mac offers, Claude Code first: what hello tells the server. */
 const runnerList = () => [runnerBrief(CLAUDE), ...(codexVersion ? [runnerBrief(CODEX, codexVersion)] : [])]
 const runnerIds = () => runnerList().map((r) => r.id)
@@ -5838,6 +5922,38 @@ const commands = {
     } catch (e) {
       log('warn', 'account', `${op}: ${e.message}`)
       emit({ t: 'account', reqId, ok: false, error: e.message, accounts: accountList() })
+    }
+  },
+  /** ChatGPT sign-in for codex (REQ-F-929): status, login (device code), cancel, logout. */
+  async codexLogin({ reqId, op }) {
+    const done = (extra = {}) => emit({ t: 'codexLogin', reqId, ok: true, auth: codexAuthBrief(), ...extra })
+    try {
+      if (!codexVersion) throw new Error('이 맥에서 codex 를 쓸 수 없어요 (설치돼 있지 않거나 응답하지 않아요)')
+      if (op === 'status') {
+        await checkCodexAuth()
+        return done()
+      }
+      if (op === 'login') {
+        await startCodexSignIn()
+        return done()
+      }
+      if (op === 'cancel') {
+        stopCodexSignIn()
+        pushCodexAuth()
+        return done()
+      }
+      if (op === 'logout') {
+        stopCodexSignIn()
+        const r = await new Promise((resolve) => execFile(CODEX_BIN, ['logout'], { timeout: 15_000, env: codexEnv() }, (err, out, errOut) => resolve({ ok: !err, err: lastWords(`${out ?? ''}\n${errOut ?? ''}`) || String(err?.message ?? '') })))
+        await checkCodexAuth()
+        if (!r.ok && codexAuth.loggedIn) throw new Error(`로그아웃하지 못했어요: ${r.err.slice(0, 200)}`)
+        log('info', 'account', 'Codex ChatGPT 로그아웃')
+        return done()
+      }
+      throw new Error('모르는 계정 동작이에요')
+    } catch (e) {
+      log('warn', 'account', `codex ${op}: ${e.message}`)
+      emit({ t: 'codexLogin', reqId, ok: false, error: e.message, auth: codexAuthBrief() })
     }
   },
   /** 헤드리스 연동 모드: keep a headless browser on the site's bridge page. `login` is a one-time sign-in link. */

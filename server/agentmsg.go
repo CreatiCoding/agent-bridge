@@ -128,6 +128,16 @@ func init() {
 			broadcastState(uid)
 			warnLoginExpiry(uid, hostID)
 		},
+		// Codex 의 ChatGPT 로그인 (REQ-F-929) changed on the Mac: kept with the host.
+		"codexAuth": func(uid, hostID string, msg M) {
+			if a := cleanCodexAuth(msg["auth"]); a != nil {
+				hosts.Val(hostID)["codexAuth"] = a
+			} else {
+				delete(hosts.Val(hostID), "codexAuth")
+			}
+			touchGlobals()
+			broadcastState(uid)
+		},
 		"hello": helloFromAgent,
 		// 함께 연동 (REQ-F-924): sessions started through the other server, told at once.
 		"sessadd": sessaddFromAgent,
@@ -392,6 +402,12 @@ func helloFromAgent(uid, hostID string, msg M) {
 		h["runners"] = r
 	} else {
 		delete(h, "runners")
+	}
+	// Codex 의 ChatGPT 로그인 (REQ-F-929): only from a Mac that has codex.
+	if a := cleanCodexAuth(msg["codexAuth"]); a != nil {
+		h["codexAuth"] = a
+	} else {
+		delete(h, "codexAuth")
 	}
 	name := ""
 	if truthy(msg["name"]) {

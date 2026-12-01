@@ -181,3 +181,37 @@ func runnerGate(meta *Sess, op string, b M) {
 		no()
 	}
 }
+
+// Codex 의 ChatGPT 로그인 (REQ-F-929): what a Mac says of codex's sign-in, as kept on its host and shown on the page.
+var codexLoginURLRe = regexp.MustCompile(`(?i)^https://(?:[a-z0-9-]+\.)*(?:openai\.com|chatgpt\.com)(?:/[\w\-./?=&%#~]*)?$`)
+var codexLoginCodeRe = regexp.MustCompile(`^[A-Z0-9]{3,10}(?:-[A-Z0-9]{3,10}){1,3}$`)
+
+// cleanCodexAuth: {loggedIn (true, false or nil for not known), method, signingIn, url, code, expiresAt, error}.
+// The address only when it is OpenAI's or ChatGPT's own https page, the code only in its printed shape.
+func cleanCodexAuth(v any) any {
+	a, ok := v.(map[string]any)
+	if !ok {
+		return nil
+	}
+	var logged any
+	if b, ok := a["loggedIn"].(bool); ok {
+		logged = b
+	}
+	method := mstr(a, "method")
+	if method != "chatgpt" && method != "apikey" {
+		method = ""
+	}
+	out := M{"loggedIn": logged, "method": method, "signingIn": a["signingIn"] == true}
+	url, code := mstr(a, "url"), mstr(a, "code")
+	if out["signingIn"] == true && len(url) <= 300 && codexLoginURLRe.MatchString(url) && codexLoginCodeRe.MatchString(code) {
+		out["url"] = url
+		out["code"] = code
+		if n, ok := a["expiresAt"].(float64); ok && n > 0 {
+			out["expiresAt"] = n
+		}
+	}
+	if e := mstr(a, "error"); e != "" {
+		out["error"] = jsSliceTo(e, 200)
+	}
+	return out
+}

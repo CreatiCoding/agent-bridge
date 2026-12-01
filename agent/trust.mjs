@@ -198,6 +198,8 @@ export const TRUST_CLASS = {
   // 공유 디스크만 보기 (REQ-F-888, 10): shared only measures the one path the server names, like info.
   disk: { ops: { info: 'free', shared: 'free', scan: 'free', worktrees: 'free', probe: 'free', prune: { i: ['op', 'id', 'path', 'paths'] }, clean: { i: ['op', 'id', 'path', 'paths'] }, trash: { i: ['op', 'id', 'path', 'paths'] }, clones: { i: ['op', 'id', 'path', 'paths'] }, docker: { i: ['op', 'id', 'path', 'paths'] } } },
   account: { ops: { list: 'free' }, other: 'off' },
+  // Codex 의 ChatGPT 로그인 (REQ-F-929): status only reads; signing in or out is the Mac's own, like Claude 계정.
+  codexLogin: { ops: { status: 'free' }, other: 'off' },
   trust: { ops: { info: 'free', pair1: 'free', pair3: 'free', pair4: 'free', keys: 'free', remove: { i: ['op', 'id'], always: true } } },
 }
 /** What a command is: 'free', 'off', or its {i, keep} rule. */

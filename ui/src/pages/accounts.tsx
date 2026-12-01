@@ -11,6 +11,7 @@ import type { Account, Host } from '../lib/types'
 import { Badge, Button, CardHead, Empty, Icon, Spinner } from '../kit'
 import { confirmDialog, promptDialog, toast } from '../kit/overlay'
 import { accountCall as call, expiryOf, LoginRenew } from '../components/claude-login'
+import { CodexLogin } from '../components/codex-login'
 
 /** What a row says under the account's name. */
 export function accountLine(a: Account) {
@@ -27,7 +28,7 @@ export function AccountsPanel() {
       <section className="card-box">
         <CardHead
           title="Claude 계정"
-          help="맥마다 Claude 계정을 여러 개 둘 수 있어요. 계정마다 로그인과 대화 기록이 따로이고, 설정·CLAUDE.md·스킬·플러그인·MCP 는 기본 계정 것을 같이 써요. 세션 메뉴의 '다른 계정으로 옮기기' 로 대화를 그대로 다른 계정에 넘겨요."
+          help="맥마다 Claude 계정을 여러 개 둘 수 있어요. 계정마다 로그인과 대화 기록이 따로이고, 설정·CLAUDE.md·스킬·플러그인·MCP 는 기본 계정 것을 같이 써요. 세션 메뉴의 '다른 계정으로 옮기기' 로 대화를 그대로 다른 계정에 넘겨요. Codex 를 쓰는 맥에는 ChatGPT 로그인 칸도 있어요(맥마다 하나)."
         />
         <p className="muted" style={{ margin: 0, fontSize: 'var(--fs-small)' }}>
           처음이면 <a href={href({ name: 'guide', path: 'accounts' })}>멀티 계정 가이드</a> 를 따라 해 보세요.
@@ -216,6 +217,7 @@ function HostAccounts({ host }: { host: Host }) {
           ))}
         </div>
       )}
+      {host.runners?.some((r) => r.id === 'codex') ? <CodexLogin host={host} /> : null}
     </section>
   )
 }

@@ -813,3 +813,46 @@ export function codexAutoRisk(a, pick, { autoAllow, allowAll, cwd = '', home = '
  * screen. 전부 허용 compares it again right before it sends its key (REQ-F-856 rule 6); null for no approval.
  */
 export const codexApprovalSig = (a) => (a ? `codex|${a.question}|${a.context}|${a.options.map((o) => o.label).join('|')}` : null)
+
+// ---------- ChatGPT sign-in (REQ-F-929) ----------
+// The agent never reads codex's auth.json: what it knows of the sign-in is what `codex login status` says, and a
+// sign-in is codex's own device-code login (`codex login --device-auth`), whose address and code are read off its output.
+
+const ANSI_RE = /\x1b\[[0-?]*[ -/]*[@-~]/g
+
+/**
+ * `codex login status`, said or failed: {loggedIn, method}. loggedIn null when it could not tell (no answer, a timeout,
+ * words it does not know). method 'chatgpt', 'apikey' or ''.
+ */
+export function parseCodexLoginStatus(text) {
+  const t = String(text ?? '').replace(ANSI_RE, '')
+  if (/\bnot logged in\b/i.test(t)) return { loggedIn: false, method: '' }
+  if (/\blogged in using chatgpt\b/i.test(t)) return { loggedIn: true, method: 'chatgpt' }
+  if (/\blogged in using (?:an )?api key\b/i.test(t)) return { loggedIn: true, method: 'apikey' }
+  if (/\blogged in\b/i.test(t)) return { loggedIn: true, method: '' }
+  return { loggedIn: null, method: '' }
+}
+
+/** Where a device-code sign-in may send the person: OpenAI's and ChatGPT's own https pages only. */
+export const CODEX_LOGIN_URL_RE = /^https:\/\/(?:[a-z0-9-]+\.)*(?:openai\.com|chatgpt\.com)(?:\/[\w\-./?=&%#~]*)?$/i
+/** The one-time code as codex prints it (e.g. `ABCD-EFGH`). */
+export const CODEX_LOGIN_CODE_RE = /^[A-Z0-9]{3,10}(?:-[A-Z0-9]{3,10}){1,3}$/
+
+/**
+ * `codex login --device-auth` output so far → {url, code, minutes} once both the address and the code are printed,
+ * else null. The colours are taken off first. minutes: how long the code lasts as it says (15 when it does not say).
+ */
+export function parseDeviceAuth(text) {
+  const t = String(text ?? '').replace(ANSI_RE, '')
+  const url = (/(https:\/\/\S+)/.exec(t) ?? [])[1]?.replace(/[).,]+$/, '')
+  const code = (/one-time code[^\n]*\n\s*([A-Z0-9]{3,10}(?:-[A-Z0-9]{3,10}){1,3})\s*$/im.exec(t) ?? [])[1]
+  if (!url || !code || !CODEX_LOGIN_URL_RE.test(url) || !CODEX_LOGIN_CODE_RE.test(code)) return null
+  const m = /expires in (\d{1,3}) minute/i.exec(t)
+  return { url, code, minutes: m ? Math.max(1, Math.min(60, Number(m[1]))) : 15 }
+}
+
+/** The last line a failed sign-in printed, for the page: no colours, 200 characters. */
+export function lastWords(text) {
+  const lines = String(text ?? '').replace(ANSI_RE, '').split('\n').map((l) => l.trim()).filter(Boolean)
+  return (lines.at(-1) ?? '').slice(0, 200)
+}

@@ -26,8 +26,21 @@ export interface Release {
 
 export const CHANGES: Release[] = [
   {
+    version: '1.566',
+    date: '2026-12-01',
+    changes: [
+      {
+        kind: 'added',
+        scope: ['ui', 'server', 'agent'],
+        text: 'Codex 의 ChatGPT 로그인: 설정 → 계정의 맥 카드에 "ChatGPT · Codex" 줄이 생겼어요(codex 가 있는 맥만). "ChatGPT 로그인" 을 누르면 맥이 codex 의 기기 코드 로그인을 띄우고, 로그인 페이지와 한 번 쓰는 코드를 보여 줘요. 그 페이지에 코드를 넣으면 끝나요. 로그아웃·취소도 여기서 해요(맥마다 하나)',
+        refs: ['REQ-F-929', 'IF-297'],
+      },
+    ],
+  },
+  {
     version: '1.565',
     date: '2026-11-29',
+    commit: 'ffd25ef',
     changes: [
       {
         kind: 'added',

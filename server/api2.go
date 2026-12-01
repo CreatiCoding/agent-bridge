@@ -10,26 +10,31 @@ import (
 )
 
 var (
-	hostDirsRe     = regexp.MustCompile(`^/api/hosts/([a-zA-Z0-9-]+)/dirs$`)
-	hostRecentRe   = regexp.MustCompile(`^/api/hosts/([a-zA-Z0-9-]+)/recent$`)
-	hostAdoptRe    = regexp.MustCompile(`^/api/hosts/([a-zA-Z0-9-]+)/adopt$`)
-	hostAccountsRe = regexp.MustCompile(`^/api/hosts/([a-zA-Z0-9-]+)/accounts$`)
-	hostHealRe     = regexp.MustCompile(`^/api/hosts/([a-zA-Z0-9-]+)/heal$`)
-	hostSudoRe     = regexp.MustCompile(`^/api/hosts/([a-zA-Z0-9-]+)/sudo$`)
-	hostDiskRe     = regexp.MustCompile(`^/api/hosts/([a-zA-Z0-9-]+)/disk$`)
-	hostDiskHelpRe = regexp.MustCompile(`^/api/hosts/([a-zA-Z0-9-]+)/disk-help$`)
-	hostBgRe       = regexp.MustCompile(`^/api/hosts/([a-zA-Z0-9-]+)/background$`)
-	hostAwakeRe    = regexp.MustCompile(`^/api/hosts/([a-zA-Z0-9-]+)/awake$`)
-	hostCompactRe  = regexp.MustCompile(`^/api/hosts/([a-zA-Z0-9-]+)/compact$`)
-	hostUpdateRe   = regexp.MustCompile(`^/api/hosts/([a-zA-Z0-9-]+)/update$`)
-	hostRebootRe   = regexp.MustCompile(`^/api/hosts/([a-zA-Z0-9-]+)/reboot$`)
-	hostDelegateRe = regexp.MustCompile(`^/api/hosts/([a-zA-Z0-9-]+)/delegate$`)
-	hostCheckRe    = regexp.MustCompile(`^/api/hosts/([a-zA-Z0-9-]+)/check$`)
-	hostStatusRe   = regexp.MustCompile(`^/api/hosts/([a-zA-Z0-9-]+)/status$`)
-	httpsRe        = regexp.MustCompile(`^https://`)
+	hostDirsRe       = regexp.MustCompile(`^/api/hosts/([a-zA-Z0-9-]+)/dirs$`)
+	hostRecentRe     = regexp.MustCompile(`^/api/hosts/([a-zA-Z0-9-]+)/recent$`)
+	hostAdoptRe      = regexp.MustCompile(`^/api/hosts/([a-zA-Z0-9-]+)/adopt$`)
+	hostAccountsRe   = regexp.MustCompile(`^/api/hosts/([a-zA-Z0-9-]+)/accounts$`)
+	hostCodexLoginRe = regexp.MustCompile(`^/api/hosts/([a-zA-Z0-9-]+)/codex-login$`)
+	hostHealRe       = regexp.MustCompile(`^/api/hosts/([a-zA-Z0-9-]+)/heal$`)
+	hostSudoRe       = regexp.MustCompile(`^/api/hosts/([a-zA-Z0-9-]+)/sudo$`)
+	hostDiskRe       = regexp.MustCompile(`^/api/hosts/([a-zA-Z0-9-]+)/disk$`)
+	hostDiskHelpRe   = regexp.MustCompile(`^/api/hosts/([a-zA-Z0-9-]+)/disk-help$`)
+	hostBgRe         = regexp.MustCompile(`^/api/hosts/([a-zA-Z0-9-]+)/background$`)
+	hostAwakeRe      = regexp.MustCompile(`^/api/hosts/([a-zA-Z0-9-]+)/awake$`)
+	hostCompactRe    = regexp.MustCompile(`^/api/hosts/([a-zA-Z0-9-]+)/compact$`)
+	hostUpdateRe     = regexp.MustCompile(`^/api/hosts/([a-zA-Z0-9-]+)/update$`)
+	hostRebootRe     = regexp.MustCompile(`^/api/hosts/([a-zA-Z0-9-]+)/reboot$`)
+	hostDelegateRe   = regexp.MustCompile(`^/api/hosts/([a-zA-Z0-9-]+)/delegate$`)
+	hostCheckRe      = regexp.MustCompile(`^/api/hosts/([a-zA-Z0-9-]+)/check$`)
+	hostStatusRe     = regexp.MustCompile(`^/api/hosts/([a-zA-Z0-9-]+)/status$`)
+	httpsRe          = regexp.MustCompile(`^https://`)
 )
 
 var ACCOUNT_OPS = []string{"list", "add", "link", "rename", "login", "code", "cancel", "logout", "sync", "remove"}
+
+// CODEX_LOGIN_OPS: Codex 의 ChatGPT 로그인 (REQ-F-929).
+var CODEX_LOGIN_OPS = []string{"status", "login", "cancel", "logout"}
+var CODEX_LOGIN_OP_NAMES = map[string]string{"login": "로그인 시작", "cancel": "로그인 취소", "logout": "로그아웃"}
 
 const NOT_CONNECTED = "호스트가 연결돼 있지 않습니다"
 
@@ -167,6 +172,39 @@ func apiHosts(req *Req, res *Res, u *url.URL, uid string) bool {
 		toHost(m[1], M{"t": "report", "sid": sid})
 		createdAfter(meta, "adopt", "")
 		jsonRes(res, 200, M{"ok": true, "id": sid})
+		return true
+	}
+	// Codex 의 ChatGPT 로그인 on one of the person's Macs (설정 → 계정, REQ-F-929). Its owner only.
+	if m := hostCodexLoginRe.FindStringSubmatch(p); post && m != nil {
+		b := body(req, 1024)
+		h := ownHost(uid, m[1])
+		if !containsAny(anyList(CODEX_LOGIN_OPS), b["op"]) {
+			refuse(400, "모르는 계정 동작이에요")
+		}
+		op := b["op"].(string)
+		if hostRunner(m[1], "codex") == nil {
+			refuse(409, "이 맥에서 codex 를 쓸 수 없어요")
+		}
+		if !online(m[1]) {
+			refuse(409, NOT_CONNECTED)
+		}
+		r := ask(m[1], M{"t": "codexLogin", "op": op}, 40_000)
+		if a := cleanCodexAuth(r["auth"]); a != nil {
+			h["codexAuth"] = a
+			touchGlobals()
+			broadcastState(uid)
+		}
+		if op != "status" {
+			text := "Codex ChatGPT " + CODEX_LOGIN_OP_NAMES[op]
+			if !truthy(r["ok"]) {
+				text += " 실패: " + jsString(orStr(r["error"], ""))
+			}
+			record(uid, m[1], M{"level": okOr(r, "info", "warn"), "area": "account", "text": text})
+		}
+		if !truthy(r["ok"]) {
+			refuse(409, orStr(r["error"], "계정 동작을 하지 못했어요"))
+		}
+		jsonRes(res, 200, M{"ok": true, "auth": mgetOr(h, "codexAuth", nil)})
 		return true
 	}
 	// The Claude accounts on one of the person's Macs (설정 → Claude 계정). Its owner only.

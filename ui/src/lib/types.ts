@@ -244,6 +244,8 @@ export interface Host {
   accounts?: Account[]
   /** The CLIs a session can run in on it (REQ-F-851), Claude Code first, with what each can do. An older agent sends none. */
   runners?: { id: string; name: string; version?: string; caps: string[] }[] | null
+  /** Codex 의 ChatGPT 로그인 (REQ-F-929), from a Mac that has codex. */
+  codexAuth?: CodexAuth | null
   /** What it has for speech (REQ-F-758). null from an agent that does not say. */
   voice?: VoiceStatus | null
   /** Whether it takes work handed over from the person's other Macs (REQ-F-760). */
@@ -467,4 +469,18 @@ export interface Options {
   models: { label: string; value: string }[]
   efforts: string[]
   modes: { label: string; value: string }[]
+}
+
+/** What a Mac says of codex's sign-in (REQ-F-929): `codex login status`, and a device-code sign-in in progress. */
+export type CodexAuth = {
+  /** null: not known yet (or codex did not answer). */
+  loggedIn: boolean | null
+  method: 'chatgpt' | 'apikey' | ''
+  signingIn: boolean
+  /** While signing in: the page to open and the one-time code to type there, and when the code stops working. */
+  url?: string
+  code?: string
+  expiresAt?: number
+  /** The last sign-in's failure, as codex said it. */
+  error?: string
 }
