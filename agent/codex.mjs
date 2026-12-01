@@ -31,6 +31,32 @@ export function rolloutId(file) {
 
 /** Model names codex takes (`-m`): letters, digits and . _ - only. */
 export const CODEX_MODEL_RE = /^[\w.-]{1,60}$/
+/** A model a codex session may be set to from the page (REQ-F-930): codex's name shape, never a Claude one. */
+export const codexModelOk = (v) => typeof v === 'string' && CODEX_MODEL_RE.test(v) && !/^claude/i.test(v)
+/** The most models the Mac lists for the page. */
+export const CODEX_MODELS_MAX = 30
+
+/**
+ * The models codex offers in its own /model picker (REQ-F-930): `$CODEX_HOME/models_cache.json`, which codex keeps
+ * from its model catalog, the entries with `visibility: "list"`, as `{id: slug, name: display_name}`. Read only
+ * that file (never auth.json); [] when it is missing or not codex's shape. The order is codex's.
+ */
+export function codexModels(env = process.env, home = os.homedir()) {
+  let j
+  try {
+    j = JSON.parse(fs.readFileSync(path.join(codexHome(env, home), 'models_cache.json'), 'utf8'))
+  } catch {
+    return []
+  }
+  const out = []
+  for (const m of Array.isArray(j?.models) ? j.models : []) {
+    if (out.length >= CODEX_MODELS_MAX) break
+    if (m?.visibility !== 'list' || !codexModelOk(m.slug) || out.some((x) => x.id === m.slug)) continue
+    const name = typeof m.display_name === 'string' && m.display_name.trim() ? m.display_name.trim().slice(0, 60) : m.slug
+    out.push({ id: m.slug, name })
+  }
+  return out
+}
 
 /**
  * The sandbox and approval mode a codex session starts with (REQ-F-854), as one string `<sandbox>:<approval>[:net]`.

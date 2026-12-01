@@ -12,7 +12,7 @@ import { NONE, useStore } from '../lib/store'
 import type { Options } from '../lib/types'
 import { Badge, Button, Empty, Field, Icon, IconButton, NO_AUTOFILL, Segmented, Spinner, Switch, useWide } from '../kit'
 import { AdoptList, presetAdopt } from './adopt-list'
-import { CodexAllowField, CodexEffortField, CodexModeFields, codexEffortOf } from '../components/codex-mode'
+import { CodexAllowField, CodexEffortField, CodexModeFields, CodexModelField, codexEffortOf } from '../components/codex-mode'
 import { codexAllowed } from '../lib/codex-mode'
 import { confirmLaunchMode } from '../components/auto-allow-confirm'
 import { StateWait, useStateLoaded } from '../components/state-wait'
@@ -88,6 +88,10 @@ export function NewSessionPage() {
   // Its effort (REQ-F-889), kept apart from Claude Code's: sent as effort, '' is codex's own default.
   const [codexEffortPick, setCodexEffortPick] = useState<string>(() => getPref('newCodexEffort', ''))
   const codexEffort = runner === 'codex' ? codexEffortOf(codexEffortPick) : ''
+  // Its model (REQ-F-930): one its Mac lists, sent as model; '' (or one no longer listed) is codex's default.
+  const codexModels = runners.find((r) => r.id === 'codex')?.models ?? []
+  const [codexModelPick, setCodexModelPick] = useState<string>(() => getPref('newCodexModel', ''))
+  const codexModel = runner === 'codex' && codexModels.some((m) => m.id === codexModelPick) ? codexModelPick : ''
   // Its 전부 허용 (REQ-F-856), kept apart from Claude Code's default mode: a codex session gets it only when picked here.
   const [codexAllowPick, setCodexAllowPick] = useState<string>(() => getPref('newCodexAllow', ''))
   const codexCanAllow = runner === 'codex' && !!runners.find((r) => r.id === 'codex')?.caps.includes('autoAllow')
@@ -161,13 +165,14 @@ export function NewSessionPage() {
       // message said while the session is still starting and hands it over once it is up.
       const first = attached ? { prompt: '', title: prompt } : { prompt }
       if (!startKey.current) startKey.current = crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`
-      const r = await dispatch('session.create', { hostId: host.id, cwd: folder, ...first, startKey: startKey.current, ...(claude ? { model, effort, mode } : { runner, model: '', effort: codexEffort, mode: codexAllow, ...(codexMode ? { codexMode } : {}) }), create, ...(useShared ? { root: sharedBase } : {}), ...(group ? { group: group.id } : {}), ...(chrome ? {} : { chrome: false }), ...(account ? { account } : {}), ...(Object.keys(extValues).length ? { ext: extValues } : {}) })
+      const r = await dispatch('session.create', { hostId: host.id, cwd: folder, ...first, startKey: startKey.current, ...(claude ? { model, effort, mode } : { runner, model: codexModel, effort: codexEffort, mode: codexAllow, ...(codexMode ? { codexMode } : {}) }), create, ...(useShared ? { root: sharedBase } : {}), ...(group ? { group: group.id } : {}), ...(chrome ? {} : { chrome: false }), ...(account ? { account } : {}), ...(Object.keys(extValues).length ? { ext: extValues } : {}) })
       if (isCancel(r)) return setBusy(false)
       setPref('newHost', host.id)
       if (claude) setPref('newAccount', account)
       setPref('newRunner', runner)
       if (runner === 'codex') setPref('newCodexMode', codexMode)
       if (runner === 'codex') setPref('newCodexEffort', codexEffort)
+      if (runner === 'codex') setPref('newCodexModel', codexModel)
       if (runner === 'codex' && codexCanAllow) setPref('newCodexAllow', codexAllow)
       if (!auto) setPref('newCwd', cwd)
       if (attached) {
@@ -242,6 +247,7 @@ export function NewSessionPage() {
               </div>
             </Field>
           ) : null}
+          {tab === 'new' && runner === 'codex' && codexModels.length ? <CodexModelField value={codexModel} models={codexModels} onChange={setCodexModelPick} /> : null}
           {tab === 'new' && runner === 'codex' ? <CodexEffortField value={codexEffort} onChange={setCodexEffortPick} /> : null}
           {tab === 'new' && runner === 'codex' ? <CodexModeFields value={codexMode} onChange={setCodexPick} /> : null}
           {tab === 'new' && codexCanAllow ? <CodexAllowField value={codexAllow} onChange={setCodexAllowPick} /> : null}

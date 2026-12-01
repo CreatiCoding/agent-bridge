@@ -16,7 +16,7 @@ import { act, command, sessionPost } from './session-menu'
 import { AllowHint, confirmAllowAll } from './auto-allow-confirm'
 import { featureOn } from '../lib/features'
 import { openLink } from '../lib/builtin-actions'
-import { CodexAllowField, CodexEffortField, CodexModeFields } from './codex-mode'
+import { CodexAllowField, CodexEffortField, CodexModeFields, CodexModelField } from './codex-mode'
 
 /** How a to-do's state reads at a glance (REQ-F-778). */
 const TODO_MARK: Record<string, string> = { completed: 'todoDone', in_progress: 'todoNow', pending: 'todo' }
@@ -379,6 +379,8 @@ export function SettingsSheet({ s, open, onClose }: { s: Session; open: boolean;
     if (open) getOptions().then(setOpts, () => {})
   }, [open])
   const model = s.launchModel || s.model
+  // The models codex lists on this session's Mac (REQ-F-930); none from an older agent.
+  const codexModels = useStore((st) => st.state?.hosts.find((h) => h.id === s.hostId)?.runners?.find((r) => r.id === 'codex')?.models) ?? []
   const mode = s.state.autoAllow ? (s.state.allowAll ? 'allowAll' : 'autoAllow') : (s.state.mode ?? 'default')
   return (
     <Sheet open={open} onClose={onClose} title="세션 설정">
@@ -386,12 +388,13 @@ export function SettingsSheet({ s, open, onClose }: { s: Session; open: boolean;
         <Spinner />
       ) : (
         <>
-          {runnerLabel(s) ? <p className="muted">{runnerLabel(s)} 세션이에요. 모델은 터미널의 {runnerLabel(s)} 에서 바꿔요.</p> : null}
+          {runnerLabel(s) && s.runner !== 'codex' ? <p className="muted">{runnerLabel(s)} 세션이에요. 모델은 터미널의 {runnerLabel(s)} 에서 바꿔요.</p> : null}
           {s.runner === 'codex' ? (
             <>
               <p className="muted" style={{ fontSize: 'var(--fs-small)' }}>
-                생각 수준·샌드박스·승인 모드는 다음에 다시 열 때(codex resume) 적용돼요. 지금 도는 codex 는 그대로예요.
+                Codex 세션이에요. 모델·생각 수준·샌드박스·승인 모드는 다음에 다시 열 때(codex resume) 적용돼요. 지금 도는 codex 는 그대로예요.
               </p>
+              <CodexModelField value={s.codexModel ?? ''} models={codexModels} hint={model ? `지금 답하는 모델: ${modelName(model)}. 바꾸면 다음에 다시 열 때 적용돼요` : '바꾸면 다음에 다시 열 때 적용돼요'} onChange={(v) => act(() => sessionPost(s, 'setting', { kind: 'codexModel', value: v }), '다음에 다시 열 때 이 모델로 떠요')} />
               <CodexEffortField value={s.codexEffort ?? ''} hint="바꾸면 다음에 다시 열 때 적용돼요" onChange={(v) => act(() => sessionPost(s, 'setting', { kind: 'codexEffort', value: v }), '다음에 다시 열 때 이 생각 수준으로 떠요')} />
               <CodexModeFields value={s.codexMode ?? ''} onChange={(v) => act(() => sessionPost(s, 'setting', { kind: 'codexMode', value: v }), '다음에 다시 열 때 이 모드로 떠요')} />
             </>

@@ -682,6 +682,18 @@ func sessionPost(req *Req, res *Res, uid string, meta *Sess, op string, b M) boo
 			sessAfter("session.setting", meta, kv{"kind", "codexMode"}, kv{"value", v})
 			break
 		}
+		// A codex session's model (REQ-F-930): taken when it opens next. "" (codex's default) is kept as a choice: it
+		// wins over the model the session ran with.
+		if b["kind"] == "codexModel" {
+			v := codexModel(b["value"])
+			sessBefore("session.setting", meta, kv{"kind", "codexModel"}, kv{"value", v})
+			toHost(liveHost(meta), M{"t": "setting", "sid": meta.id(), "kind": "codexModel", "value": v})
+			meta.set("codexModel", v)
+			touch(meta)
+			broadcastState(meta.uid())
+			sessAfter("session.setting", meta, kv{"kind", "codexModel"}, kv{"value", v})
+			break
+		}
 		// A codex session's effort (REQ-F-889): the same, taken when it opens next.
 		if b["kind"] == "codexEffort" {
 			v := codexEffort(b["value"])

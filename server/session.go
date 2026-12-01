@@ -132,11 +132,13 @@ func startSession(uid string, b M, req *Req) string {
 	title := startTitle(orStr(b["title"]), prompt, orStr(b["cwd"]))
 	meta := newMeta(uid, sid, hostID, M{"title": title})
 	// A codex session's sandbox and approval (REQ-F-854), checked before the session exists.
-	codexM, codexE := "", ""
+	codexM, codexE, codexMd := "", "", ""
 	if runner == "codex" {
 		codexM = mustCodexMode(b["codexMode"])
 		// Its effort (REQ-F-889) rides as effort, signed with new while trust is on.
 		codexE = codexEffort(b["effort"])
+		// Its model (REQ-F-930) rides as model, signed the same way.
+		codexMd = codexModel(b["model"])
 	}
 	if runner != "" {
 		meta.set("runner", runner)
@@ -146,6 +148,9 @@ func startSession(uid string, b M, req *Req) string {
 	}
 	if codexE != "" {
 		meta.set("codexEffort", codexE)
+	}
+	if codexMd != "" {
+		meta.set("codexModel", codexMd)
 	}
 	st := noState()
 	st["alive"] = true
@@ -573,6 +578,10 @@ func moveSession(meta *Sess, target string, toAccount any, newCwd any) M {
 		if r == "codex" {
 			open["codexMode"] = meta.str("codexMode")
 			open["codexEffort"] = meta.str("codexEffort")
+			// The model picked in 세션 설정 (REQ-F-930), "" included; none picked → the agent's own.
+			if x, ok := meta.get("codexModel").(string); ok {
+				open["codexModel"] = x
+			}
 		}
 	}
 	if truthy(meta.get("mdFile")) {

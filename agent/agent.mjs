@@ -35,7 +35,7 @@ import { ZEROPTY, zeroptyPaths, zeroptyInstalled, installZeropty, muxOf, pickMux
 import { CLAUDE, isClaude, can, pickRunner, runnerBrief } from './runners.mjs'
 import { ExposureRunner, EXPOSURE_FIRST_MS, EXPOSURE_EVERY_MS } from './exposure.mjs'
 import { Adapters, adapterInput } from './adapters.mjs'
-import { CODEX, CODEX_ID_RE, codexArgs, codexAutoAnswer, codexAutoRisk, codexApprovalSig, parseCodexMode, codexModeStr, codexEffortOk, sessionsRoot, findRollout, findNewRollout, listRollouts, rolloutInfo, rolloutMeta, syncMirror, codexIdle, codexStatus, codexScreenBody, codexWritingPreview, CODEX_WRITING, CODEX_WRITING_MS, codexBoxHas, codexQuestion, codexOptionKind, trustDialog, CODEX_WORKING_RE, slashEchoes, slashOutput, codexPager, codexPicker, parseCodexLoginStatus, parseDeviceAuth, lastWords } from './codex.mjs'
+import { CODEX, CODEX_ID_RE, codexArgs, codexAutoAnswer, codexAutoRisk, codexApprovalSig, parseCodexMode, codexModeStr, codexEffortOk, codexModelOk, codexModels, sessionsRoot, findRollout, findNewRollout, listRollouts, rolloutInfo, rolloutMeta, syncMirror, codexIdle, codexStatus, codexScreenBody, codexWritingPreview, CODEX_WRITING, CODEX_WRITING_MS, codexBoxHas, codexQuestion, codexOptionKind, trustDialog, CODEX_WORKING_RE, slashEchoes, slashOutput, codexPager, codexPicker, parseCodexLoginStatus, parseDeviceAuth, lastWords } from './codex.mjs'
 import { WORKING_RE, COMPACTING_RE, stuckState, inputBoxHas, detectEffort, detectPermissionMode, detectContext, transcriptTurnLooksOpen, transcriptQuietMs, TURN_STALE_MS, transcriptHasPrompt, normalizeMessage, mostlyEnglish, screenNote, mdMaxOf, sysDialogOpen } from './screen.mjs'
 
 const VERSION = '0.2.0'
@@ -509,7 +509,7 @@ const SITE_ORIGIN = doctorOnly ? '' : new URL(config.site).origin
  */
 const sessions = new Map(Object.entries(readJson(sessionsPath, {})))
 const saveSessions = () =>
-  writeJson(sessionsPath, Object.fromEntries([...sessions].map(([id, s]) => [id, { cwd: s.cwd, tmux: s.tmux, ...(s.mux === 'zeropty' ? { mux: 'zeropty' } : {}), ...(s.mux === 'zeropty' && s.zsock ? { zsock: s.zsock } : {}), autoPush: s.autoPush, autoAllow: !!s.autoAllow, ...(s.autoAllow && s.allowAll ? { allowAll: true } : {}), ...(s.autoAllow && s.autoAllowSigned ? { autoAllowSigned: true } : {}), conv: s.conv, model: s.model, effort: s.effort, mode: s.mode, ...(s.chrome === false ? { chrome: false } : {}), sysPrompt: s.sysPrompt, launchedAt: s.launchedAt, ...(s.aliveAt ? { aliveAt: s.aliveAt } : {}), ...(s.alive === false ? { alive: false } : {}), ...(s.held?.length ? { held: s.held } : {}), ...(s.refreshAfter ? { refreshAfter: true } : {}), ...(s.lineBase ? { lineBase: s.lineBase } : {}), ...(s.mdFile ? { mdFile: s.mdFile } : {}), ...(s.account ? { account: s.account } : {}), ...(s.forkOf ? { forkOf: s.forkOf } : {}), ...(s.worktreeGone ? { worktreeGone: s.worktreeGone } : {}), ...(s.here ? { here: s.here } : {}), ...(s.bridgeTools ? { bridgeTools: s.bridgeTools } : {}), ...(s.routing ? { routing: s.routing } : {}), ...(s.turnEndAt ? { turnEndAt: s.turnEndAt } : {}), ...(s.tidyNoticeAt ? { tidyNoticeAt: s.tidyNoticeAt } : {}), ...(s.past ? { past: s.past } : {}), ...(reopenOf(s).size ? { reopenFor: [...reopenOf(s)] } : {}), ...(isClaude(s) ? {} : { runner: s.runner, ...(s.rollout ? { rollout: s.rollout } : {}), ...(s.codexMode ? { codexMode: s.codexMode } : {}), ...(s.codexEffort ? { codexEffort: s.codexEffort } : {}) }) }])))
+  writeJson(sessionsPath, Object.fromEntries([...sessions].map(([id, s]) => [id, { cwd: s.cwd, tmux: s.tmux, ...(s.mux === 'zeropty' ? { mux: 'zeropty' } : {}), ...(s.mux === 'zeropty' && s.zsock ? { zsock: s.zsock } : {}), autoPush: s.autoPush, autoAllow: !!s.autoAllow, ...(s.autoAllow && s.allowAll ? { allowAll: true } : {}), ...(s.autoAllow && s.autoAllowSigned ? { autoAllowSigned: true } : {}), conv: s.conv, model: s.model, effort: s.effort, mode: s.mode, ...(s.chrome === false ? { chrome: false } : {}), sysPrompt: s.sysPrompt, launchedAt: s.launchedAt, ...(s.aliveAt ? { aliveAt: s.aliveAt } : {}), ...(s.alive === false ? { alive: false } : {}), ...(s.held?.length ? { held: s.held } : {}), ...(s.refreshAfter ? { refreshAfter: true } : {}), ...(s.lineBase ? { lineBase: s.lineBase } : {}), ...(s.mdFile ? { mdFile: s.mdFile } : {}), ...(s.account ? { account: s.account } : {}), ...(s.forkOf ? { forkOf: s.forkOf } : {}), ...(s.worktreeGone ? { worktreeGone: s.worktreeGone } : {}), ...(s.here ? { here: s.here } : {}), ...(s.bridgeTools ? { bridgeTools: s.bridgeTools } : {}), ...(s.routing ? { routing: s.routing } : {}), ...(s.turnEndAt ? { turnEndAt: s.turnEndAt } : {}), ...(s.tidyNoticeAt ? { tidyNoticeAt: s.tidyNoticeAt } : {}), ...(s.past ? { past: s.past } : {}), ...(reopenOf(s).size ? { reopenFor: [...reopenOf(s)] } : {}), ...(isClaude(s) ? {} : { runner: s.runner, ...(s.rollout ? { rollout: s.rollout } : {}), ...(s.codexMode ? { codexMode: s.codexMode } : {}), ...(s.codexEffort ? { codexEffort: s.codexEffort } : {}), ...(typeof s.codexModel === 'string' ? { codexModel: s.codexModel } : {}) }) }])))
 
 /** Counters and last-seen facts reported in every health message. */
 const stats = { sent: 0, commands: 0, lastCommand: null, lastError: null, lastTail: null, pageConnectedAt: null, pageConnects: 0, tools: {} }
@@ -985,7 +985,7 @@ function trustRememberClosed(sid, s) {
   try {
     trust.ensure()
     const list = readJson(closedPath, {})
-    list[sid] = { cwd: s.cwd, conv: s.conv || sid, ...(isClaude(s) ? {} : { runner: s.runner, ...(s.rollout ? { rollout: s.rollout } : {}), ...(s.codexMode ? { codexMode: s.codexMode } : {}), ...(s.codexEffort ? { codexEffort: s.codexEffort } : {}) }), ...(s.account ? { account: s.account } : {}), ...(s.chrome === false ? { chrome: false } : {}), ...(s.past ? { past: s.past } : {}), ...(s.mdFile ? { mdFile: s.mdFile } : {}), autoPush: s.autoPush !== false, ...(s.model ? { model: s.model } : {}), ...(s.effort ? { effort: s.effort } : {}), ...(s.mode ? { mode: s.mode } : {}), at: Date.now() }
+    list[sid] = { cwd: s.cwd, conv: s.conv || sid, ...(isClaude(s) ? {} : { runner: s.runner, ...(s.rollout ? { rollout: s.rollout } : {}), ...(s.codexMode ? { codexMode: s.codexMode } : {}), ...(s.codexEffort ? { codexEffort: s.codexEffort } : {}), ...(typeof s.codexModel === 'string' ? { codexModel: s.codexModel } : {}) }), ...(s.account ? { account: s.account } : {}), ...(s.chrome === false ? { chrome: false } : {}), ...(s.past ? { past: s.past } : {}), ...(s.mdFile ? { mdFile: s.mdFile } : {}), autoPush: s.autoPush !== false, ...(s.model ? { model: s.model } : {}), ...(s.effort ? { effort: s.effort } : {}), ...(s.mode ? { mode: s.mode } : {}), at: Date.now() }
     const keep = Object.entries(list).sort((a, b) => b[1].at - a[1].at).slice(0, 200)
     writeJson(closedPath, Object.fromEntries(keep))
   } catch (e) {
@@ -995,7 +995,7 @@ function trustRememberClosed(sid, s) {
 /** What `open` may use while trust is on: this Mac's record of the session, or null. */
 function trustOpenRecord(sid) {
   const s = sessions.get(sid)
-  const r = s ? { cwd: s.cwd, conv: s.conv || sid, runner: s.runner, rollout: s.rollout, codexMode: s.codexMode, codexEffort: s.codexEffort, account: s.account, chrome: s.chrome, mdFile: s.mdFile, autoPush: s.autoPush !== false, model: s.model, effort: s.effort, mode: s.mode } : readJson(closedPath, {})[sid]
+  const r = s ? { cwd: s.cwd, conv: s.conv || sid, runner: s.runner, rollout: s.rollout, codexMode: s.codexMode, codexEffort: s.codexEffort, codexModel: s.codexModel, account: s.account, chrome: s.chrome, mdFile: s.mdFile, autoPush: s.autoPush !== false, model: s.model, effort: s.effort, mode: s.mode } : readJson(closedPath, {})[sid]
   return r && typeof r.cwd === 'string' ? r : null
 }
 // The terminal's confirmation of a pairing is a file (`trust pair`): looked at while one waits.
@@ -1714,6 +1714,8 @@ const BRIDGE_PROMPT = 'This session is also read and driven from a web page (cla
 const CODEX_BIN = process.env.CLAUDE_BRIDGE_CODEX || 'codex'
 const RUNNERS = { codex: CODEX }
 let codexVersion = null
+/** The models codex lists in its /model picker (REQ-F-930), read with each probe. */
+let codexModelList = []
 /** Asked at start and every 10 minutes: a codex that hangs (a quarantined download) or is gone is simply not offered. */
 function probeCodex() {
   execFile(CODEX_BIN, ['--version'], { timeout: 8000, env: claudeEnv() }, async (err, out) => {
@@ -1721,7 +1723,10 @@ function probeCodex() {
     const tmuxOk = v ? (await run('tmux', ['-V'])).ok : false
     const now = v && tmuxOk ? v : null
     if (now) void checkCodexAuth()
-    if (now === codexVersion) return
+    const models = now ? codexModels(process.env, HOME) : []
+    const modelsChanged = JSON.stringify(models) !== JSON.stringify(codexModelList)
+    codexModelList = models
+    if (now === codexVersion) return void (modelsChanged && anyWelcomed() && helloAll())
     codexVersion = now
     log('info', 'runner', now ? `codex ${now} 를 세션 실행기로 쓸 수 있음` : 'codex 를 쓸 수 없음 (없거나 응답하지 않음, 또는 tmux 없음)')
     if (anyWelcomed()) helloAll()
@@ -1813,7 +1818,7 @@ function stopCodexSignIn() {
   if (st?.child) (st.cancelled = true), st.child.kill('SIGTERM')
 }
 /** The runners this Mac offers, Claude Code first: what hello tells the server. */
-const runnerList = () => [runnerBrief(CLAUDE), ...(codexVersion ? [runnerBrief(CODEX, codexVersion)] : [])]
+const runnerList = () => [runnerBrief(CLAUDE), ...(codexVersion ? [{ ...runnerBrief(CODEX, codexVersion), ...(codexModelList.length ? { models: codexModelList } : {}) }] : [])]
 const runnerIds = () => runnerList().map((r) => r.id)
 /** Another runner's conversation in Claude Code's transcript shape: the agent's own copy, made from codex's file. */
 const MIRROR_DIR = path.join(STATE_DIR, 'runners')
@@ -4074,7 +4079,7 @@ async function newOther(reqId, sid, rid, { cwd, prompt, autoPush, model, effort,
  * Opens a codex session again on this Mac (a reopen, a wake, a revive): its conversation is codex's rollout here, never
  * a copy from the server. Its id comes from this Mac's own record first.
  */
-async function openCodex(reqId, sid, { conv, cwd, home, autoPush, model, sysPrompt, record, codexMode, codexEffort }) {
+async function openCodex(reqId, sid, { conv, cwd, home, autoPush, model, sysPrompt, record, codexMode, codexEffort, codexModel }) {
   try {
     const old = sessions.get(sid)
     const id = [old?.rollout, record?.rollout, conv].find((x) => typeof x === 'string' && CODEX_ID_RE.test(x))
@@ -4091,7 +4096,10 @@ async function openCodex(reqId, sid, { conv, cwd, home, autoPush, model, sysProm
     const mode = kept.map((x) => (x ? codexModeStr(parseCodexMode(x)) : '')).find(Boolean) || ''
     // Its effort (REQ-F-889) the same way: the server's ('' is codex's default) unless trust is on.
     const effort = !trustOn() && typeof codexEffort === 'string' ? codexEffort : (old?.codexEffort ?? record?.codexEffort)
-    const s = { runner: 'codex', cwd: dir, autoPush: autoPush !== false, conv: id, rollout: id, rolloutFile: file, sysPrompt: String(sysPrompt ?? old?.sysPrompt ?? '').slice(0, 8000), ...(mode ? { codexMode: mode } : {}), ...(codexEffortOk(effort) ? { codexEffort: effort } : {}), ...((old?.model ?? model) && /^[\w.-]{1,60}$/.test(old?.model ?? model) && !/^claude/i.test(old?.model ?? model) ? { model: old?.model ?? model } : {}) }
+    // Its model (REQ-F-930) the same way: one picked in 세션 설정 ('' is codex's default) wins over the one it ran.
+    const picked = !trustOn() && typeof codexModel === 'string' ? codexModel : (old?.codexModel ?? record?.codexModel)
+    const runModel = typeof picked === 'string' ? picked : (old?.model ?? model)
+    const s = { runner: 'codex', cwd: dir, autoPush: autoPush !== false, conv: id, rollout: id, rolloutFile: file, sysPrompt: String(sysPrompt ?? old?.sysPrompt ?? '').slice(0, 8000), ...(mode ? { codexMode: mode } : {}), ...(codexEffortOk(effort) ? { codexEffort: effort } : {}), ...(codexModelOk(runModel) ? { model: runModel } : {}), ...(typeof picked === 'string' && (!picked || codexModelOk(picked)) ? { codexModel: picked } : {}) }
     // What the session ran before (실행기 전환, REQ-F-891) stays with it.
     if (old?.past || record?.past) s.past = old?.past ?? record?.past
     // The mirror made again from the rollout, and reading resumes at its end: the server has these lines (a resync
@@ -4689,7 +4697,7 @@ const commands = {
   // 실행기 전환 (REQ-F-891): the same session goes on in the other runner.
   switch: (cmd) => switchRunner(cmd),
   /** Take over a session from the server's copy: load the folder state, write the transcript, resume. */
-  async open({ reqId, sid, conv, cwd, home, folder, transcript, local, autoPush, autoAllow, allowAll, model, effort, mode, sysPrompt, chrome, mdFile, account, routing, runner, codexMode, codexEffort }) {
+  async open({ reqId, sid, conv, cwd, home, folder, transcript, local, autoPush, autoAllow, allowAll, model, effort, mode, sysPrompt, chrome, mdFile, account, routing, runner, codexMode, codexEffort, codexModel }) {
     try {
       // Not while a 실행기 전환 (REQ-F-891) stops one runner and starts the other.
       if (sessions.get(sid)?.switching) throw new Error('실행기를 바꾸는 중이에요. 끝난 뒤 다시 열어 주세요')
@@ -4700,7 +4708,7 @@ const commands = {
         if (rid !== 'codex') throw new Error('이 맥에서 그 실행기를 쓸 수 없어요')
         const r = trustOn() ? trustOpenRecord(sid) : null
         if (trustOn() && !r) throw new Error('이 맥은 서버를 믿지 않는 모드라, 이 맥에 기록이 있는 세션만 다시 열 수 있어요')
-        return await openCodex(reqId, sid, r ? { conv: r.conv, cwd: r.cwd, autoPush: r.autoPush, model: r.model, record: r, sysPrompt } : { conv, cwd, home, autoPush, model, sysPrompt, record: known, codexMode, codexEffort })
+        return await openCodex(reqId, sid, r ? { conv: r.conv, cwd: r.cwd, autoPush: r.autoPush, model: r.model, record: r, sysPrompt } : { conv, cwd, home, autoPush, model, sysPrompt, record: known, codexMode, codexEffort, codexModel })
       }
       // Only a session this Mac has a record of, from that record: nothing the server sends with it (REQ-S-092).
       if (trustOn()) {
@@ -4991,6 +4999,17 @@ const commands = {
       if (!s.codexMode) delete s.codexMode
       saveSessions()
       toast(sid, '샌드박스·승인 모드를 바꿨어요. 다음에 다시 열 때(codex resume) 그 모드로 떠요')
+      return void publish(sid, s)
+    }
+    // A codex session's model (REQ-F-930): kept, and taken the next time it opens (`-m`), as its effort is. Not
+    // s.model: that is the model it runs now, which the page shows.
+    if (kind === 'codexModel') {
+      if (!s || s.runner !== 'codex') return void (s && cannot(sid, s, 'codexModel'))
+      const v = String(value ?? '')
+      if (v && !codexModelOk(v)) return void toast(sid, 'codex 모델 이름이 올바르지 않아요')
+      s.codexModel = v
+      saveSessions()
+      toast(sid, `모델을 ${v || 'Codex 기본값'}(으)로 바꿨어요. 다음에 다시 열 때(codex resume) 적용돼요`)
       return void publish(sid, s)
     }
     // A codex session's effort (REQ-F-889): kept, and taken the next time it opens, as its mode is.

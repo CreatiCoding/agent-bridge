@@ -26,8 +26,21 @@ export interface Release {
 
 export const CHANGES: Release[] = [
   {
+    version: '1.570',
+    date: '2026-12-01',
+    changes: [
+      {
+        kind: 'added',
+        scope: ['ui', 'server', 'agent'],
+        text: 'Codex 세션의 모델 고르기: 세션 설정과 새 세션(실행기 Codex)에 "모델" 칸이 생겼어요. 맥의 Codex 가 /model 에서 보여 주는 모델 목록에서 골라요. 세션 설정에서 바꾸면 생각 수준처럼 다음에 다시 열 때 적용돼요',
+        refs: ['REQ-F-930', 'REQ-F-851'],
+      },
+    ],
+  },
+  {
     version: '1.569',
     date: '2026-12-01',
+    commit: '48abdca',
     changes: [
       {
         kind: 'fixed',

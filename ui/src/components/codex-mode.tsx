@@ -20,6 +20,28 @@ export function CodexAllowField({ value, onChange }: { value: string; onChange: 
   )
 }
 
+/**
+ * A Codex session's model (REQ-F-930): one of the models codex lists in its /model picker, as its Mac said
+ * (`runners[].models`), or '' for codex's default (config.toml). A model kept that the list no longer has stays
+ * shown as itself.
+ */
+export function CodexModelField({ value, models, onChange, hint }: { value: string; models: { id: string; name: string }[]; onChange: (v: string) => void; hint?: string }) {
+  const known = !value || models.some((m) => m.id === value)
+  return (
+    <Field label="모델" hint={hint ?? 'Codex 가 쓸 모델이에요. 기본값은 config.toml 을 따라요'}>
+      <select className="input" value={value} onChange={(e) => onChange(e.target.value)}>
+        <option value="">Codex 기본값 (config.toml)</option>
+        {known ? null : <option value={value}>{value}</option>}
+        {models.map((m) => (
+          <option key={m.id} value={m.id}>
+            {m.name}
+          </option>
+        ))}
+      </select>
+    </Field>
+  )
+}
+
 /** The efforts codex takes from the bridge (REQ-F-889, agent/codex.mjs CODEX_EFFORTS); '' is codex's own default. */
 export const CODEX_EFFORTS = ['low', 'medium', 'high', 'xhigh'] as const
 export const codexEffortOf = (v: string | undefined) => ((CODEX_EFFORTS as readonly string[]).includes(v ?? '') ? (v as string) : '')

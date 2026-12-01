@@ -170,6 +170,8 @@ export interface Session {
   codexMode?: string
   /** A Codex session's effort (REQ-F-889): low·medium·high·xhigh, none for codex's default. */
   codexEffort?: string
+  /** A Codex session's model picked in 세션 설정 (REQ-F-930), taken when it opens next; '' is codex's default. */
+  codexModel?: string
 }
 
 /** A Claude account on a Mac (설정 → Claude 계정). Each is a config folder of its own with its own sign-in. */
@@ -243,7 +245,7 @@ export interface Host {
   /** Its Claude accounts, without e-mail addresses. An agent from before accounts sends none. */
   accounts?: Account[]
   /** The CLIs a session can run in on it (REQ-F-851), Claude Code first, with what each can do. An older agent sends none. */
-  runners?: { id: string; name: string; version?: string; caps: string[] }[] | null
+  runners?: { id: string; name: string; version?: string; caps: string[]; models?: { id: string; name: string }[] }[] | null
   /** Codex 의 ChatGPT 로그인 (REQ-F-929), from a Mac that has codex. */
   codexAuth?: CodexAuth | null
   /** What it has for speech (REQ-F-758). null from an agent that does not say. */

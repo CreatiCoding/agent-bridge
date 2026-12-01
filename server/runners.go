@@ -1,6 +1,9 @@
 package main
 
-import "regexp"
+import (
+	"regexp"
+	"strings"
+)
 
 // Session runners (REQ-F-851, docs/RUNNER-DESIGN.md): which CLI a session runs. The agent says which ones its Mac has
 // (hello `runners`), a new session may name one (`runner`), and the session keeps it in its meta. A session with no
@@ -38,6 +41,10 @@ func cleanRunners(v any) any {
 		r := M{"id": id, "name": jsSliceTo(mstr(x, "name"), 40), "caps": caps}
 		if v := mstr(x, "version"); v != "" {
 			r["version"] = jsSliceTo(v, 40)
+		}
+		// The models codex lists in its /model picker (REQ-F-930): what 세션 설정 and 새 세션 offer.
+		if ms := cleanRunnerModels(mget(x, "models")); len(ms) > 0 {
+			r["models"] = ms
 		}
 		out = append(out, r)
 	}
@@ -116,6 +123,51 @@ func codexMode(v any) (string, int, string) {
 // string on to the model, so only these; "" is codex's own default.
 var CODEX_EFFORTS = []string{"low", "medium", "high", "xhigh"}
 
+// CODEX_MODELS_MAX: the most models a Mac lists for a runner (agent/codex.mjs CODEX_MODELS_MAX).
+const CODEX_MODELS_MAX = 30
+
+// codexModelRe: a model name codex takes (`-m`, agent/codex.mjs CODEX_MODEL_RE).
+var codexModelRe = regexp.MustCompile(`^[\w.-]{1,60}$`)
+
+// codexModelOk: a codex model the page may pick (REQ-F-930), never a Claude one.
+func codexModelOk(s string) bool {
+	return codexModelRe.MatchString(s) && !strings.HasPrefix(strings.ToLower(s), "claude")
+}
+
+// cleanRunnerModels keeps a runner's model list as {id, name}: 30 at most, ids codex takes, names 60 characters.
+func cleanRunnerModels(v any) []any {
+	out := []any{}
+	seen := map[string]bool{}
+	for _, x := range asArr(v) {
+		if len(out) >= CODEX_MODELS_MAX {
+			break
+		}
+		id := mstr(x, "id")
+		if !codexModelOk(id) || seen[id] {
+			continue
+		}
+		seen[id] = true
+		name := strings.TrimSpace(jsSliceTo(mstr(x, "name"), 60))
+		if name == "" {
+			name = id
+		}
+		out = append(out, M{"id": id, "name": name})
+	}
+	return out
+}
+
+// codexModel checks a requested codex model (REQ-F-930): the kept string ("" for codex's default).
+func codexModel(v any) string {
+	s, ok := v.(string)
+	if v == nil || (ok && s == "") {
+		return ""
+	}
+	if !ok || !codexModelOk(s) {
+		refuse(400, "codex 모델 이름이 올바르지 않아요")
+	}
+	return s
+}
+
 // codexEffort checks a requested effort: the kept string ("" for codex's default), refusing one that is not one.
 func codexEffort(v any) string {
 	s, ok := v.(string)
@@ -153,7 +205,7 @@ func runnerGate(meta *Sess, op string, b M) {
 	cap := runnerOps[op]
 	if op == "setting" {
 		cap = strField(b, "kind")
-		if cap == "codexMode" || cap == "codexEffort" {
+		if cap == "codexMode" || cap == "codexEffort" || cap == "codexModel" {
 			if id != "codex" {
 				no()
 			}

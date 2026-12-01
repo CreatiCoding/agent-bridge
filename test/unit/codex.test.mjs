@@ -6,7 +6,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { CAPS, CLAUDE, can, isClaude, pickRunner, runnerBrief, runnerIdOf } from '../../agent/runners.mjs'
-import { CODEX, CODEX_EFFORTS, codexEffortOk, codexArgs, parseCodexMode, codexModeStr, codexBoxHas, codexHome, codexIdle, codexStatus, codexScreenBody, codexWritingPreview, CODEX_PREVIEW_MAX, convertLine, reasoningText, REASONING_MAX, codexUsage, codexAutoAnswer, codexAutoRisk, codexEditFiles, codexMcpArgs, codexApprovalSig, parseMcpApproval, codexQuestion, codexOptionKind, MCP_APPROVAL_UNKNOWN, findNewRollout, findRollout, hiddenUserText, parseApproval, APPROVAL_UNKNOWN, rolloutId, syncMirror, toolUse, trustDialog, turnOpenAt, slashEchoes, slashOutput, codexPager, codexPicker, listRollouts, rolloutInfo } from '../../agent/codex.mjs'
+import { CODEX, CODEX_EFFORTS, codexEffortOk, codexArgs, parseCodexMode, codexModeStr, codexBoxHas, codexHome, codexIdle, codexStatus, codexModels, codexModelOk, CODEX_MODELS_MAX, codexScreenBody, codexWritingPreview, CODEX_PREVIEW_MAX, convertLine, reasoningText, REASONING_MAX, codexUsage, codexAutoAnswer, codexAutoRisk, codexEditFiles, codexMcpArgs, codexApprovalSig, parseMcpApproval, codexQuestion, codexOptionKind, MCP_APPROVAL_UNKNOWN, findNewRollout, findRollout, hiddenUserText, parseApproval, APPROVAL_UNKNOWN, rolloutId, syncMirror, toolUse, trustDialog, turnOpenAt, slashEchoes, slashOutput, codexPager, codexPicker, listRollouts, rolloutInfo } from '../../agent/codex.mjs'
 
 const ID = '019a2b3c-4d5e-7f60-8a9b-0c1d2e3f4a5b'
 
@@ -475,6 +475,31 @@ test('codexWritingPreview: the answer codex is writing, read off a 40-column scr
   assert.equal(codexWritingPreview('• 앞 답\n\n› 다음 질문\n\n› Ask Codex to do anything\n', 40), '')
   assert.equal(codexWritingPreview('', 40), '')
   assert.equal(codexWritingPreview(`• ${'가'.repeat(CODEX_PREVIEW_MAX + 10)}\n› x\n`).length, CODEX_PREVIEW_MAX)
+})
+
+test('codexModels: the models codex lists in its /model picker, from models_cache.json (REQ-F-930)', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'cx-models-'))
+  const env = { CODEX_HOME: home }
+  assert.deepEqual(codexModels(env, home), [], 'no cache: none')
+  fs.writeFileSync(path.join(home, 'models_cache.json'), 'not json')
+  assert.deepEqual(codexModels(env, home), [], 'not json: none')
+  const models = [
+    { slug: 'gpt-6.2-sol', display_name: 'GPT-6.2-Sol', visibility: 'list' },
+    { slug: 'gpt-reserve', display_name: 'GPT-Reserve', visibility: 'hide' },
+    { slug: 'gpt-6.2-sol', display_name: 'again', visibility: 'list' },
+    { slug: 'bad name!', display_name: 'x', visibility: 'list' },
+    { slug: 'claude-opus-5-5', display_name: 'x', visibility: 'list' },
+    { slug: 'gpt-6-luna', visibility: 'list' },
+  ]
+  fs.writeFileSync(path.join(home, 'models_cache.json'), JSON.stringify({ fetched_at: 'x', models }))
+  assert.deepEqual(codexModels(env, home), [
+    { id: 'gpt-6.2-sol', name: 'GPT-6.2-Sol' },
+    { id: 'gpt-6-luna', name: 'gpt-6-luna' },
+  ])
+  fs.writeFileSync(path.join(home, 'models_cache.json'), JSON.stringify({ models: Array.from({ length: 40 }, (_, i) => ({ slug: `m-${i}`, visibility: 'list' })) }))
+  assert.equal(codexModels(env, home).length, CODEX_MODELS_MAX)
+  assert.ok(codexModelOk('gpt-6.2-astra') && !codexModelOk('claude-opus-5-5') && !codexModelOk('a b') && !codexModelOk(''))
+  fs.rmSync(home, { recursive: true, force: true })
 })
 
 // Screens as codex 0.166 draws them in a 220x80 tmux terminal (REQ-F-852), cut down.
