@@ -6,7 +6,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { CAPS, CLAUDE, can, isClaude, pickRunner, runnerBrief, runnerIdOf } from '../../agent/runners.mjs'
-import { CODEX, CODEX_EFFORTS, codexEffortOk, codexArgs, parseCodexMode, codexModeStr, codexBoxHas, codexHome, codexIdle, codexStatus, codexModels, codexModelOk, codexRunModel, CODEX_MODELS_MAX, codexScreenBody, codexWritingPreview, CODEX_PREVIEW_MAX, convertLine, reasoningText, REASONING_MAX, codexUsage, codexAutoAnswer, codexAutoRisk, codexEditFiles, codexMcpArgs, codexApprovalSig, parseMcpApproval, codexQuestion, codexOptionKind, MCP_APPROVAL_UNKNOWN, findNewRollout, findRollout, hiddenUserText, parseApproval, APPROVAL_UNKNOWN, rolloutId, syncMirror, toolUse, trustDialog, turnOpenAt, slashEchoes, slashOutput, codexPager, codexPicker, listRollouts, rolloutInfo } from '../../agent/codex.mjs'
+import { CODEX, CODEX_EFFORTS, codexEffortOk, codexArgs, parseCodexMode, codexModeStr, codexBoxHas, codexHome, codexIdle, codexStatus, codexModels, codexModelOk, codexRunModel, previewIsAnswer, CODEX_MODELS_MAX, codexScreenBody, codexWritingPreview, CODEX_PREVIEW_MAX, convertLine, reasoningText, REASONING_MAX, codexUsage, codexAutoAnswer, codexAutoRisk, codexEditFiles, codexMcpArgs, codexApprovalSig, parseMcpApproval, codexQuestion, codexOptionKind, MCP_APPROVAL_UNKNOWN, findNewRollout, findRollout, hiddenUserText, parseApproval, APPROVAL_UNKNOWN, rolloutId, syncMirror, toolUse, trustDialog, turnOpenAt, slashEchoes, slashOutput, codexPager, codexPicker, listRollouts, rolloutInfo } from '../../agent/codex.mjs'
 
 const ID = '019a2b3c-4d5e-7f60-8a9b-0c1d2e3f4a5b'
 
@@ -156,11 +156,11 @@ test('the mirror follows the rollout by whole lines, and is made again when it i
     fs.writeFileSync(rollout, `${start}\n${user('하나')}\n${user('반쪽')}`)
     const state = {}
     let r = syncMirror({ rollout, mirror, sid, state })
-    assert.deepEqual(r, { signals: ['begin'], rebuilt: true })
+    assert.deepEqual(r, { signals: ['begin'], rebuilt: true, answers: [] })
     assert.equal(fs.readFileSync(mirror, 'utf8').trim().split('\n').length, 1)
     fs.appendFileSync(rollout, `\n${done}\n`)
     r = syncMirror({ rollout, mirror, sid, state })
-    assert.deepEqual(r, { signals: ['end'], rebuilt: false })
+    assert.deepEqual(r, { signals: ['end'], rebuilt: false, answers: [] })
     const two = fs.readFileSync(mirror, 'utf8')
     assert.equal(two.trim().split('\n').length, 2)
     assert.deepEqual(syncMirror({ rollout, mirror, sid, state }), { signals: [], rebuilt: false })
@@ -170,6 +170,9 @@ test('the mirror follows the rollout by whole lines, and is made again when it i
     assert.equal(r.rebuilt, true)
     assert.deepEqual(r.signals, [])
     assert.equal(fs.readFileSync(mirror, 'utf8'), two)
+    // An answer codex finished is said as one (REQ-F-851 rule 9d): its preview goes.
+    fs.appendFileSync(rollout, `${JSON.stringify({ type: 'response_item', payload: { type: 'message', role: 'assistant', content: [{ type: 'output_text', text: '다 했어요' }] } })}\n`)
+    assert.deepEqual(syncMirror({ rollout, mirror, sid, state }).answers, ['다 했어요'])
     assert.equal(syncMirror({ rollout: path.join(dir, 'none'), mirror, sid, state: {} }).missing, true)
   } finally {
     fs.rmSync(dir, { recursive: true, force: true })
@@ -475,6 +478,14 @@ test('codexWritingPreview: the answer codex is writing, read off a 40-column scr
   assert.equal(codexWritingPreview('• 앞 답\n\n› 다음 질문\n\n› Ask Codex to do anything\n', 40), '')
   assert.equal(codexWritingPreview('', 40), '')
   assert.equal(codexWritingPreview(`• ${'가'.repeat(CODEX_PREVIEW_MAX + 10)}\n› x\n`).length, CODEX_PREVIEW_MAX)
+})
+
+test('previewIsAnswer: a preview of an answer the rollout already has is not shown again (REQ-F-851 rule 9d, 1.572)', () => {
+  const answer = '현재 모델은 `gpt-6.2-astra`입니다. 기존 월간 계획을 읽고, **주 20시간** 안에서 첫 주에 무엇을 할지 정하겠습니다.'
+  assert.ok(previewIsAnswer('현재 모델은 gpt-6.2-astra입니다. 기존 월간 계획을 읽고, 주 20시간 안에서 첫 주에 무엇을 할지 정하겠습 니다.', answer))
+  assert.ok(previewIsAnswer('현재 모델은 gpt-6.2', answer), 'the start of it')
+  assert.ok(!previewIsAnswer('계획을 고쳤어요. 이제 첫 주는', answer), 'another answer')
+  assert.ok(!previewIsAnswer('', answer) && !previewIsAnswer('x', undefined))
 })
 
 test('codexRunModel: a model picked in 세션 설정 wins at every start, 새로고침 included (REQ-F-930, 1.571)', () => {

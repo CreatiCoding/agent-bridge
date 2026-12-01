@@ -35,7 +35,7 @@ import { ZEROPTY, zeroptyPaths, zeroptyInstalled, installZeropty, muxOf, pickMux
 import { CLAUDE, isClaude, can, pickRunner, runnerBrief } from './runners.mjs'
 import { ExposureRunner, EXPOSURE_FIRST_MS, EXPOSURE_EVERY_MS } from './exposure.mjs'
 import { Adapters, adapterInput } from './adapters.mjs'
-import { CODEX, CODEX_ID_RE, codexArgs, codexAutoAnswer, codexAutoRisk, codexApprovalSig, parseCodexMode, codexModeStr, codexEffortOk, codexModelOk, codexModels, codexRunModel, sessionsRoot, findRollout, findNewRollout, listRollouts, rolloutInfo, rolloutMeta, syncMirror, codexIdle, codexStatus, codexScreenBody, codexWritingPreview, CODEX_WRITING, CODEX_WRITING_MS, codexBoxHas, codexQuestion, codexOptionKind, trustDialog, CODEX_WORKING_RE, slashEchoes, slashOutput, codexPager, codexPicker, parseCodexLoginStatus, parseDeviceAuth, lastWords } from './codex.mjs'
+import { CODEX, CODEX_ID_RE, codexArgs, codexAutoAnswer, codexAutoRisk, codexApprovalSig, parseCodexMode, codexModeStr, codexEffortOk, codexModelOk, codexModels, codexRunModel, previewIsAnswer, sessionsRoot, findRollout, findNewRollout, listRollouts, rolloutInfo, rolloutMeta, syncMirror, codexIdle, codexStatus, codexScreenBody, codexWritingPreview, CODEX_WRITING, CODEX_WRITING_MS, codexBoxHas, codexQuestion, codexOptionKind, trustDialog, CODEX_WORKING_RE, slashEchoes, slashOutput, codexPager, codexPicker, parseCodexLoginStatus, parseDeviceAuth, lastWords } from './codex.mjs'
 import { WORKING_RE, COMPACTING_RE, stuckState, inputBoxHas, detectEffort, detectPermissionMode, detectContext, transcriptTurnLooksOpen, transcriptQuietMs, TURN_STALE_MS, transcriptHasPrompt, normalizeMessage, mostlyEnglish, screenNote, mdMaxOf, sysDialogOpen } from './screen.mjs'
 
 const VERSION = '0.2.0'
@@ -1917,6 +1917,11 @@ function codexSync(sid, s) {
   if (!s.rolloutFile) return
   const r = syncMirror({ rollout: s.rolloutFile, mirror: mirrorPath(sid), sid, state: (s.mirror ??= {}) })
   if (r.missing) return void (s.rolloutFile = null)
+  // An answer codex finished reaches the page from here: its preview goes, and is not read off the screen again.
+  if (r.answers?.length) {
+    s.codexAnswered = r.answers.at(-1)
+    if (s.preview && previewIsAnswer(s.preview, s.codexAnswered)) setPreview(sid, s, '')
+  }
   // Codex has no status line: its token_count lines give the gauges Claude Code's give (REQ-F-855).
   const u = s.mirror.st?.usage
   if (u && JSON.stringify(u) !== JSON.stringify(s.usage)) {
@@ -3367,7 +3372,7 @@ async function readPreview(sid, s) {
     // Its width too: codex wraps a paragraph there, and the preview joins those lines back.
     const [screen, width] = await Promise.all([tmuxRaw('capture-pane', '-p', '-S', '-300', '-t', pane(s)).catch(() => ''), tmuxRaw('display-message', '-p', '-t', pane(s), '#{pane_width}').catch(() => '')])
     const text = codexWritingPreview(screen, Number.parseInt(width, 10) || 0)
-    if (text) setPreview(sid, s, text)
+    if (text && !previewIsAnswer(text, s.codexAnswered)) setPreview(sid, s, text)
     return
   }
   const text = writingPreview(await term.captureAnsi(pane(s)), s.preview)

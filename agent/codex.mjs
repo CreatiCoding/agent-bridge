@@ -463,6 +463,8 @@ export function syncMirror({ rollout, mirror, sid, state }) {
   const fd = fs.openSync(rollout, 'r')
   const signals = []
   const parts = []
+  // The answers codex finished in what was read (REQ-F-851 규칙 9d): the preview of one must not come back.
+  const answers = []
   try {
     let pos = state.off
     while (pos < size) {
@@ -482,7 +484,10 @@ export function syncMirror({ rollout, mirror, sid, state }) {
           continue
         }
         const r = convertLine(o, { sid, off, st: (state.st ??= {}) })
-        for (const l of r.lines) parts.push(JSON.stringify(l))
+        for (const l of r.lines) {
+          parts.push(JSON.stringify(l))
+          if (l.type === 'assistant') for (const b of l.message?.content ?? []) if (b?.type === 'text' && b.text) answers.push(b.text)
+        }
         signals.push(...r.signals)
       }
       pos += end + 1
@@ -499,10 +504,25 @@ export function syncMirror({ rollout, mirror, sid, state }) {
     const tmp = `${mirror}.${process.pid}.tmp`
     fs.writeFileSync(tmp, text, { mode: 0o600 })
     fs.renameSync(tmp, mirror)
-    return { signals: turnOpenAt(signals) ? ['begin'] : [], rebuilt: true }
+    return { signals: turnOpenAt(signals) ? ['begin'] : [], rebuilt: true, answers }
   }
   if (text) fs.appendFileSync(mirror, text, { mode: 0o600 })
-  return { signals, rebuilt: false }
+  return { signals, rebuilt: false, answers }
+}
+
+/** Letters and digits only: a screen's rendering and the markdown it came from compare the same. */
+const squashText = (s) => String(s ?? '').replace(/[^\p{L}\p{N}]+/gu, '')
+/**
+ * Whether a preview read off the screen is an answer codex already finished (REQ-F-851 규칙 9d, 1.572): the start of
+ * one (60 letters and digits, or all of the shorter) is the start of the other. The screen shows a finished answer
+ * until codex draws what comes next, and the page already has it from the rollout.
+ */
+export function previewIsAnswer(preview, answer) {
+  const a = squashText(preview)
+  const b = squashText(answer)
+  if (!a || !b) return false
+  const n = Math.min(60, a.length, b.length)
+  return a.slice(0, n) === b.slice(0, n)
 }
 
 /** Whether the last turn signal leaves a turn open. */

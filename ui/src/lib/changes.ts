@@ -26,8 +26,21 @@ export interface Release {
 
 export const CHANGES: Release[] = [
   {
+    version: '1.572',
+    date: '2026-12-02',
+    changes: [
+      {
+        kind: 'fixed',
+        scope: ['agent'],
+        text: 'Codex 의 끝난 답이 대화와 그 아래 쓰는 중인 글로 두 번 보이던 것: 답이 대화에 들어오면 같은 글의 미리보기를 지우고 다시 보내지 않아요',
+        refs: ['REQ-F-851'],
+      },
+    ],
+  },
+  {
     version: '1.571',
     date: '2026-12-01',
+    commit: 'ef6238e',
     changes: [
       {
         kind: 'fixed',
