@@ -75,6 +75,10 @@ func switchOp(res *Res, uid string, meta *Sess, b M) {
 		refuse(409, orStr(r["error"], "실행기를 바꾸지 못했어요"))
 	}
 	setRunner(meta, to)
+	// The model asked for and the one that answered were the other runner's (Opus for a session now on Codex's
+	// GPT): the chip and /status would keep showing it. The new runner's first answer says its own (1.569).
+	meta.set("launchModel", "")
+	meta.set("model", "")
 	if to == "codex" {
 		if codexM != "" {
 			meta.set("codexMode", codexM)

@@ -1334,7 +1334,7 @@ function convert(meta, lines) {
       else if (e.k === 'model') {
         // The model actually answering differs in family from the one asked for: what was asked for is stale.
         const family = (m) => /(opus|sonnet|haiku|fable)/.exec(m || '')?.[1]
-        if (meta.launchModel && family(meta.launchModel) && family(e.model) && family(meta.launchModel) !== family(e.model)) meta.launchModel = ''
+        if (meta.launchModel && family(meta.launchModel) && family(meta.launchModel) !== family(e.model)) meta.launchModel = ''
         meta.model = e.model
       }
       else out.push(e)

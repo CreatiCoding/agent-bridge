@@ -26,8 +26,21 @@ export interface Release {
 
 export const CHANGES: Release[] = [
   {
+    version: '1.569',
+    date: '2026-12-01',
+    changes: [
+      {
+        kind: 'fixed',
+        scope: ['server'],
+        text: 'Claude Code 에서 Codex 로 바꾼 세션의 모델이 "Opus" 로 보이던 것: 시작할 때 고른 Claude 모델이 남아 실제로 답하는 GPT 모델보다 앞섰어요. 이제 실행기를 바꾸면 모델 표시를 비우고 새 실행기의 답이 알린 모델을 보여요. 이미 바꾼 세션도 다음 답부터 바르게 보여요',
+        refs: ['REQ-F-476', 'REQ-F-891'],
+      },
+    ],
+  },
+  {
     version: '1.568',
     date: '2026-12-01',
+    commit: 'fba9600',
     changes: [
       {
         kind: 'added',

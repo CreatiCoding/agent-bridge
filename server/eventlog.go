@@ -1041,8 +1041,9 @@ func convert(meta *Sess, lines []string) []any {
 				takeAiTitle(meta, mstr(e, "title"))
 			} else if k == "model" {
 				// The model actually answering differs in family from the one asked for: what was asked for is stale.
+				// A model of no Claude family (Codex's GPT, after 실행기 전환) differs from every Claude one (1.569).
 				lm := meta.str("launchModel")
-				if lm != "" && family(lm) != "" && family(mstr(e, "model")) != "" && family(lm) != family(mstr(e, "model")) {
+				if lm != "" && family(lm) != "" && family(lm) != family(mstr(e, "model")) {
 					meta.set("launchModel", "")
 				}
 				meta.set("model", e["model"])
