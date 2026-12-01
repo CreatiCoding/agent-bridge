@@ -516,6 +516,63 @@ export const CODEX_WRITING = '답 쓰는 중'
 /** How long after the text above the box last grew codex still counts as writing (a look comes every 1.5 s or more). */
 export const CODEX_WRITING_MS = 10_000
 
+/** Codex's own items on screen that are not an answer: a command, a search, an edit, a plan, a wait. */
+const CODEX_ITEM_RE = /^[•◦]\s+(?:Ran|Running|Explored|Exploring|Edited|Editing|Added|Deleted|Updated Plan|Searched|Searching|Waited|Waiting|Called|Calling|Read|Reading|Listed|Applied|Proposed|Interrupted|Context compacted|Messages to be submitted|Working)\b/
+/** The longest answer the preview carries; the whole answer still comes from the rollout. */
+export const CODEX_PREVIEW_MAX = 20_000
+
+/**
+ * The answer codex is writing right now, read off its screen (REQ-F-851 규칙 9d): the last "• " item above the input
+ * box, its "• " and the two spaces codex indents the lines under it dropped. The rollout gets the answer only once it
+ * is whole, and a long one takes a minute: this is what the page shows meanwhile, as Claude Code's (REQ-F-036).
+ * '' when a working line is on screen (codex is not writing), when the last item is a command or a search, when the
+ * person's message is the last thing on screen, or when the answer's first line is off the top.
+ */
+export function codexWritingPreview(screen, width = 0) {
+  const lines = String(screen ?? '').split('\n').map((l) => l.trimEnd())
+  if (CODEX_WORKING_RE.test(lines.join('\n'))) return ''
+  const box = lines.findLastIndex((l) => /^›/.test(l))
+  if (box < 0) return ''
+  let start = -1
+  for (let i = box - 1; i >= 0; i--) {
+    if (/^[•◦]\s/.test(lines[i])) {
+      start = i
+      break
+    }
+    if (/^\S/.test(lines[i])) return '' // the person's message, or a line codex drew at column 0: no answer under it
+  }
+  if (start < 0 || CODEX_ITEM_RE.test(lines[start])) return ''
+  const shown = lines.slice(start, box)
+  while (shown.length && !shown.at(-1).trim()) shown.pop()
+  const text = unwrapCodex(shown, width)
+  return text.length > CODEX_PREVIEW_MAX ? `${text.slice(0, CODEX_PREVIEW_MAX - 1)}…` : text
+}
+
+const HANGUL_CJK_RE = /[ᄀ-ᅟ⺀-꓏가-힣豈-﫿＀-｠]/u
+/** Terminal columns a string takes: CJK and Hangul are two (as preview.mjs visualWidth). */
+const cols = (s) => [...s].reduce((w, ch) => w + (HANGUL_CJK_RE.test(ch) ? 2 : 1), 0)
+
+/**
+ * The item's lines as text: its "• " and codex's two-space indent dropped, and the breaks that were only codex
+ * wrapping a paragraph at the terminal's `width` put back. As Claude Code's (preview.mjs canJoin): a line was wrapped
+ * when the next line's first word would not have fit after it, and the next is not a list item, a heading, a fence,
+ * or indented further (a table, code). Codex breaks Korean at a space or inside a word, and the screen cannot tell
+ * which (both fill the line to its last column or one short), so the lines join with a space, as markdown would show
+ * them anyway. Width 0: no joining.
+ */
+function unwrapCodex(shown, width) {
+  const out = []
+  let above = null
+  shown.forEach((l, i) => {
+    const text = i === 0 ? l.replace(/^[•◦]\s+/, '') : l.replace(/^ {1,2}/, '')
+    const block = !text.trim() || /^(\s|[-*+]\s|\d+[.)]\s|#{1,6}\s|```|\|)/.test(text)
+    if (width > 0 && above && !block && cols(above) + 1 + cols(text.split(' ')[0]) > width) out[out.length - 1] += ` ${text}`
+    else out.push(text)
+    above = text.trim() && !/^(#{1,6}\s|```)/.test(text) ? l : null
+  })
+  return out.join('\n')
+}
+
 /** The input box, empty: "› Ask Codex to do anything" (the placeholder) or a bare "›" as the last prompt line. */
 const EMPTY_BOX_RE = /^\s*›\s*(Ask Codex to do anything|Implement \{feature\}|Find and fix a bug in @filename|Explain this codebase|Summarize recent commits|Write tests for @filename|Improve documentation in @filename|Run \/review on my current changes|Use \/skills to list available skills)?\s*$/m
 

@@ -6,7 +6,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { CAPS, CLAUDE, can, isClaude, pickRunner, runnerBrief, runnerIdOf } from '../../agent/runners.mjs'
-import { CODEX, CODEX_EFFORTS, codexEffortOk, codexArgs, parseCodexMode, codexModeStr, codexBoxHas, codexHome, codexIdle, codexStatus, codexScreenBody, convertLine, reasoningText, REASONING_MAX, codexUsage, codexAutoAnswer, codexAutoRisk, codexEditFiles, codexMcpArgs, codexApprovalSig, parseMcpApproval, codexQuestion, codexOptionKind, MCP_APPROVAL_UNKNOWN, findNewRollout, findRollout, hiddenUserText, parseApproval, APPROVAL_UNKNOWN, rolloutId, syncMirror, toolUse, trustDialog, turnOpenAt, slashEchoes, slashOutput, codexPager, codexPicker, listRollouts, rolloutInfo } from '../../agent/codex.mjs'
+import { CODEX, CODEX_EFFORTS, codexEffortOk, codexArgs, parseCodexMode, codexModeStr, codexBoxHas, codexHome, codexIdle, codexStatus, codexScreenBody, codexWritingPreview, CODEX_PREVIEW_MAX, convertLine, reasoningText, REASONING_MAX, codexUsage, codexAutoAnswer, codexAutoRisk, codexEditFiles, codexMcpArgs, codexApprovalSig, parseMcpApproval, codexQuestion, codexOptionKind, MCP_APPROVAL_UNKNOWN, findNewRollout, findRollout, hiddenUserText, parseApproval, APPROVAL_UNKNOWN, rolloutId, syncMirror, toolUse, trustDialog, turnOpenAt, slashEchoes, slashOutput, codexPager, codexPicker, listRollouts, rolloutInfo } from '../../agent/codex.mjs'
 
 const ID = '019a2b3c-4d5e-7f60-8a9b-0c1d2e3f4a5b'
 
@@ -445,6 +445,36 @@ test('codexScreenBody: the text above the box, which grows while codex streams a
   assert.equal(codexScreenBody(half.replace('~/w', '~/x')), codexScreenBody(half))
   assert.equal(codexScreenBody('a\n\n'), 'a')
   assert.equal(codexScreenBody(''), '')
+})
+
+test('codexWritingPreview: the answer codex is writing, read off a 40-column screen and joined where it wrapped (REQ-F-851 rule 9d)', () => {
+  // As codex 0.166 drew one mid-answer (2026-12-01, cut to 40 columns): wrapped at a space and inside a word.
+  const mid = [
+    '› 사계절을 설명해줘',
+    '',
+    '• 사계절은 햇빛의 각도와 낮의 길이가 달라',
+    '  지며 나타납니다. 봄과 가을은 그 사이예요.',
+    '',
+    '  ## 봄',
+    '  - 낮이 길어져요',
+    '     과목     시간',
+    '  따뜻한',
+    '',
+    '',
+    '› Ask Codex to do anything',
+    '',
+    '  GPT-6.2-Sol default · ~/w',
+  ].join('\n')
+  assert.equal(codexWritingPreview(mid, 40), '사계절은 햇빛의 각도와 낮의 길이가 달라 지며 나타납니다. 봄과 가을은 그 사이예요.\n\n## 봄\n- 낮이 길어져요\n   과목     시간\n따뜻한')
+  // No width: the lines as on screen.
+  assert.equal(codexWritingPreview(mid).split('\n')[1], '지며 나타납니다. 봄과 가을은 그 사이예요.')
+  // A working line on screen: codex is thinking or running, not writing.
+  assert.equal(codexWritingPreview(mid.replace('› Ask Codex', '• Working (3s • esc to interrupt)\n\n› Ask Codex'), 40), '')
+  // The last item is a command or a search, or the person's message is the last thing: nothing is being written.
+  assert.equal(codexWritingPreview('› 해줘\n\n• Ran ls -la\n  └ a\n\n› Ask Codex to do anything\n', 40), '')
+  assert.equal(codexWritingPreview('• 앞 답\n\n› 다음 질문\n\n› Ask Codex to do anything\n', 40), '')
+  assert.equal(codexWritingPreview('', 40), '')
+  assert.equal(codexWritingPreview(`• ${'가'.repeat(CODEX_PREVIEW_MAX + 10)}\n› x\n`).length, CODEX_PREVIEW_MAX)
 })
 
 // Screens as codex 0.166 draws them in a 220x80 tmux terminal (REQ-F-852), cut down.

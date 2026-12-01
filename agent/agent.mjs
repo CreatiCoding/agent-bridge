@@ -35,7 +35,7 @@ import { ZEROPTY, zeroptyPaths, zeroptyInstalled, installZeropty, muxOf, pickMux
 import { CLAUDE, isClaude, can, pickRunner, runnerBrief } from './runners.mjs'
 import { ExposureRunner, EXPOSURE_FIRST_MS, EXPOSURE_EVERY_MS } from './exposure.mjs'
 import { Adapters, adapterInput } from './adapters.mjs'
-import { CODEX, CODEX_ID_RE, codexArgs, codexAutoAnswer, codexAutoRisk, codexApprovalSig, parseCodexMode, codexModeStr, codexEffortOk, sessionsRoot, findRollout, findNewRollout, listRollouts, rolloutInfo, rolloutMeta, syncMirror, codexIdle, codexStatus, codexScreenBody, CODEX_WRITING, CODEX_WRITING_MS, codexBoxHas, codexQuestion, codexOptionKind, trustDialog, CODEX_WORKING_RE, slashEchoes, slashOutput, codexPager, codexPicker, parseCodexLoginStatus, parseDeviceAuth, lastWords } from './codex.mjs'
+import { CODEX, CODEX_ID_RE, codexArgs, codexAutoAnswer, codexAutoRisk, codexApprovalSig, parseCodexMode, codexModeStr, codexEffortOk, sessionsRoot, findRollout, findNewRollout, listRollouts, rolloutInfo, rolloutMeta, syncMirror, codexIdle, codexStatus, codexScreenBody, codexWritingPreview, CODEX_WRITING, CODEX_WRITING_MS, codexBoxHas, codexQuestion, codexOptionKind, trustDialog, CODEX_WORKING_RE, slashEchoes, slashOutput, codexPager, codexPicker, parseCodexLoginStatus, parseDeviceAuth, lastWords } from './codex.mjs'
 import { WORKING_RE, COMPACTING_RE, stuckState, inputBoxHas, detectEffort, detectPermissionMode, detectContext, transcriptTurnLooksOpen, transcriptQuietMs, TURN_STALE_MS, transcriptHasPrompt, normalizeMessage, mostlyEnglish, screenNote, mdMaxOf, sysDialogOpen } from './screen.mjs'
 
 const VERSION = '0.2.0'
@@ -3349,8 +3349,17 @@ async function watch(sid, s) {
 
 /** What Claude is writing right now. The transcript only gets a block when it is finished. */
 async function readPreview(sid, s) {
-  if (!isClaude(s)) return
   if (!s.turn || s.wait || s.alive === false) return
+  if (!isClaude(s)) {
+    // Codex's answer reaches the rollout only once it is whole: while it writes (규칙 9c), the screen's is shown
+    // (REQ-F-851 규칙 9d). Codex runs in tmux, read with some history so an answer taller than the screen keeps its head.
+    if (s.codexDoing !== CODEX_WRITING) return
+    // Its width too: codex wraps a paragraph there, and the preview joins those lines back.
+    const [screen, width] = await Promise.all([tmuxRaw('capture-pane', '-p', '-S', '-300', '-t', pane(s)).catch(() => ''), tmuxRaw('display-message', '-p', '-t', pane(s), '#{pane_width}').catch(() => '')])
+    const text = codexWritingPreview(screen, Number.parseInt(width, 10) || 0)
+    if (text) setPreview(sid, s, text)
+    return
+  }
   const text = writingPreview(await term.captureAnsi(pane(s)), s.preview)
   // '' while busy is a thinking pause, or the block scrolled away: what was shown stays.
   if (text) setPreview(sid, s, text)

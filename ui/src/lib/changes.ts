@@ -26,8 +26,21 @@ export interface Release {
 
 export const CHANGES: Release[] = [
   {
+    version: '1.568',
+    date: '2026-12-01',
+    changes: [
+      {
+        kind: 'added',
+        scope: ['agent'],
+        text: 'Codex 가 쓰는 중인 답을 대화에 미리 보여요: 지금까지는 답을 다 쓴 뒤에야 한꺼번에 붙어서 터미널보다 늦었어요. 이제 Claude Code 처럼 터미널에 쓰이는 글을 읽어 바로 보여 주고, 끝나면 완성된 답으로 바뀌어요',
+        refs: ['REQ-F-851', 'REQ-F-036'],
+      },
+    ],
+  },
+  {
     version: '1.567',
     date: '2026-12-01',
+    commit: '7a5964f',
     changes: [
       {
         kind: 'fixed',
