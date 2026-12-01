@@ -35,7 +35,7 @@ import { ZEROPTY, zeroptyPaths, zeroptyInstalled, installZeropty, muxOf, pickMux
 import { CLAUDE, isClaude, can, pickRunner, runnerBrief } from './runners.mjs'
 import { ExposureRunner, EXPOSURE_FIRST_MS, EXPOSURE_EVERY_MS } from './exposure.mjs'
 import { Adapters, adapterInput } from './adapters.mjs'
-import { CODEX, CODEX_ID_RE, codexArgs, codexAutoAnswer, codexAutoRisk, codexApprovalSig, parseCodexMode, codexModeStr, codexEffortOk, sessionsRoot, findRollout, findNewRollout, listRollouts, rolloutInfo, rolloutMeta, syncMirror, codexIdle, codexStatus, codexBoxHas, codexQuestion, codexOptionKind, trustDialog, CODEX_WORKING_RE, slashEchoes, slashOutput, codexPager, codexPicker, parseCodexLoginStatus, parseDeviceAuth, lastWords } from './codex.mjs'
+import { CODEX, CODEX_ID_RE, codexArgs, codexAutoAnswer, codexAutoRisk, codexApprovalSig, parseCodexMode, codexModeStr, codexEffortOk, sessionsRoot, findRollout, findNewRollout, listRollouts, rolloutInfo, rolloutMeta, syncMirror, codexIdle, codexStatus, codexScreenBody, CODEX_WRITING, CODEX_WRITING_MS, codexBoxHas, codexQuestion, codexOptionKind, trustDialog, CODEX_WORKING_RE, slashEchoes, slashOutput, codexPager, codexPicker, parseCodexLoginStatus, parseDeviceAuth, lastWords } from './codex.mjs'
 import { WORKING_RE, COMPACTING_RE, stuckState, inputBoxHas, detectEffort, detectPermissionMode, detectContext, transcriptTurnLooksOpen, transcriptQuietMs, TURN_STALE_MS, transcriptHasPrompt, normalizeMessage, mostlyEnglish, screenNote, mdMaxOf, sysDialogOpen } from './screen.mjs'
 
 const VERSION = '0.2.0'
@@ -1936,12 +1936,22 @@ async function watchCodex(sid, s, screen) {
   }
   const idle = codexIdle(screen)
   if (s.starting && idle && Date.now() - s.launchedAt >= 7000) (s.starting = false), clearTimeout(s.slowStart), releaseHeld(sid, s, 'started')
-  if (CODEX_WORKING_RE.test(screen)) s.activityAt = Date.now()
+  const working = CODEX_WORKING_RE.test(screen)
+  if (working) s.activityAt = Date.now()
+  // While codex streams its answer it hides the working line and the box looks idle, and the rollout gets the answer
+  // only once it is whole: the text growing above the box is what says it still works (REQ-F-851 규칙 9c). Without
+  // this a minute-long answer read as a stopped turn, was closed under it, and the page said "대기" while it wrote.
+  const body = s.turn ? codexScreenBody(screen) : null
+  if (body != null && s.codexBody != null && body !== s.codexBody) s.activityAt = s.codexWroteAt = Date.now()
+  s.codexBody = body
+  const writing = !!s.turn && !working && Date.now() - (s.codexWroteAt ?? 0) < CODEX_WRITING_MS
   // Codex has no hooks to say what it is doing: its working line's header goes to the status line, so a long
   // thinking that writes nothing to the rollout yet does not read as a page stuck on "생각하는 중" (REQ-F-851 규칙 9a).
-  const doing = s.turn ? codexStatus(screen) : null
+  const doing = s.turn ? (codexStatus(screen) ?? (writing ? CODEX_WRITING : null)) : null
   // When the header last changed: the page counts "마지막 활동" from it while nothing reaches the rollout (REQ-F-874).
+  // Writing counts from the last time the text grew.
   if (doing !== s.codexDoing) s.codexDoingAt = doing ? Date.now() : null
+  if (doing === CODEX_WRITING) s.codexDoingAt = s.codexWroteAt
   s.codexDoing = doing
   s.compacting = !!s.turn && COMPACTING_RE.test(screen)
   // A command or edit approval, or an MCP tool call waiting for its approval (REQ-F-859): both become a card.

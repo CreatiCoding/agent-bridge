@@ -6,7 +6,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { CAPS, CLAUDE, can, isClaude, pickRunner, runnerBrief, runnerIdOf } from '../../agent/runners.mjs'
-import { CODEX, CODEX_EFFORTS, codexEffortOk, codexArgs, parseCodexMode, codexModeStr, codexBoxHas, codexHome, codexIdle, codexStatus, convertLine, reasoningText, REASONING_MAX, codexUsage, codexAutoAnswer, codexAutoRisk, codexEditFiles, codexMcpArgs, codexApprovalSig, parseMcpApproval, codexQuestion, codexOptionKind, MCP_APPROVAL_UNKNOWN, findNewRollout, findRollout, hiddenUserText, parseApproval, APPROVAL_UNKNOWN, rolloutId, syncMirror, toolUse, trustDialog, turnOpenAt, slashEchoes, slashOutput, codexPager, codexPicker, listRollouts, rolloutInfo } from '../../agent/codex.mjs'
+import { CODEX, CODEX_EFFORTS, codexEffortOk, codexArgs, parseCodexMode, codexModeStr, codexBoxHas, codexHome, codexIdle, codexStatus, codexScreenBody, convertLine, reasoningText, REASONING_MAX, codexUsage, codexAutoAnswer, codexAutoRisk, codexEditFiles, codexMcpArgs, codexApprovalSig, parseMcpApproval, codexQuestion, codexOptionKind, MCP_APPROVAL_UNKNOWN, findNewRollout, findRollout, hiddenUserText, parseApproval, APPROVAL_UNKNOWN, rolloutId, syncMirror, toolUse, trustDialog, turnOpenAt, slashEchoes, slashOutput, codexPager, codexPicker, listRollouts, rolloutInfo } from '../../agent/codex.mjs'
 
 const ID = '019a2b3c-4d5e-7f60-8a9b-0c1d2e3f4a5b'
 
@@ -430,6 +430,21 @@ test('codexStatus: the header codex streams on its working line, not the bare Wo
   assert.equal(codexStatus('• Worked for 5s • 1:13 AM\n› Ask Codex to do anything\n'), null)
   assert.equal(codexStatus(''), null)
   assert.equal(codexStatus(`• ${'x'.repeat(300)} (3s • esc to interrupt)`).length, 120)
+})
+
+test('codexScreenBody: the text above the box, which grows while codex streams an answer with no working line (REQ-F-851 rule 9c)', () => {
+  // The screen of the report (2026-12-01): an answer half written, no working line, the box with its placeholder.
+  const half = '› 영어랑 한국사 이미 다 나온거야?\n\n• 네. 2028학년도 수능 영어·한국사는   \n\n› Ask Codex to do anything\n\n  GPT-6.2-Sol default · ~/w\n'
+  const more = '› 영어랑 한국사 이미 다 나온거야?\n\n• 네. 2028학년도 수능 영어·한국사는\n  출제 범위와 시험 방식이 이미 공개됐어요.\n\n› Ask Codex to do anything\n\n  GPT-6.2-Sol default · ~/w\n'
+  assert.equal(codexIdle(half), 'idle')
+  assert.equal(codexStatus(half), null)
+  assert.equal(codexScreenBody(half), '› 영어랑 한국사 이미 다 나온거야?\n• 네. 2028학년도 수능 영어·한국사는')
+  assert.notEqual(codexScreenBody(more), codexScreenBody(half))
+  // Typing in the box, the footer and blank lines do not count as codex writing.
+  assert.equal(codexScreenBody(half.replace('› Ask Codex to do anything', '› 다음 질문')), codexScreenBody(half))
+  assert.equal(codexScreenBody(half.replace('~/w', '~/x')), codexScreenBody(half))
+  assert.equal(codexScreenBody('a\n\n'), 'a')
+  assert.equal(codexScreenBody(''), '')
 })
 
 // Screens as codex 0.166 draws them in a 220x80 tmux terminal (REQ-F-852), cut down.

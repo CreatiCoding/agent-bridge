@@ -497,6 +497,25 @@ export function codexStatus(screen) {
   }
   return null
 }
+/**
+ * What codex has written above its input box: the screen up to the last "›" line, blank lines and trailing spaces
+ * dropped. Codex hides its working line while it streams an answer, so this text growing is the only sign it is
+ * still working; the rollout gets the answer only once it is whole (REQ-F-851 규칙 9c).
+ */
+export function codexScreenBody(screen) {
+  const lines = String(screen ?? '').split('\n')
+  const box = lines.findLastIndex((l) => /^\s*›/.test(l))
+  return (box < 0 ? lines : lines.slice(0, box))
+    .map((l) => l.trimEnd())
+    .filter(Boolean)
+    .join('\n')
+}
+
+/** What the status line says while codex writes its answer with no working line on screen (REQ-F-851 규칙 9c). */
+export const CODEX_WRITING = '답 쓰는 중'
+/** How long after the text above the box last grew codex still counts as writing (a look comes every 1.5 s or more). */
+export const CODEX_WRITING_MS = 10_000
+
 /** The input box, empty: "› Ask Codex to do anything" (the placeholder) or a bare "›" as the last prompt line. */
 const EMPTY_BOX_RE = /^\s*›\s*(Ask Codex to do anything|Implement \{feature\}|Find and fix a bug in @filename|Explain this codebase|Summarize recent commits|Write tests for @filename|Improve documentation in @filename|Run \/review on my current changes|Use \/skills to list available skills)?\s*$/m
 

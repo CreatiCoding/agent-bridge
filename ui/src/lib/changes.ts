@@ -26,8 +26,21 @@ export interface Release {
 
 export const CHANGES: Release[] = [
   {
+    version: '1.567',
+    date: '2026-12-01',
+    changes: [
+      {
+        kind: 'fixed',
+        scope: ['agent'],
+        text: 'Codex 가 답을 쓰는 동안 세션이 "대기"로 보이던 것: Codex 는 답을 흘려 쓸 때 작업 줄을 지워 화면이 쉬는 것처럼 보였고, 답이 1분 넘게 이어지면 턴이 닫혔어요. 이제 입력칸 위 글이 늘어나면 일하는 중으로 보고, 상태줄에 "답 쓰는 중" 을 보여요',
+        refs: ['REQ-F-851'],
+      },
+    ],
+  },
+  {
     version: '1.566',
     date: '2026-12-01',
+    commit: '343c8d8',
     changes: [
       {
         kind: 'added',
