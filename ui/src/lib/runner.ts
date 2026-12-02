@@ -3,7 +3,7 @@
 import { getStore } from './store'
 import type { Host, Session } from './types'
 
-export type RunnerCap = 'hooks' | 'cards' | 'bridgeTools' | 'model' | 'effort' | 'mode' | 'autoAllow' | 'fork' | 'lightfork' | 'move' | 'account' | 'compact' | 'trim' | 'skills' | 'btw' | 'todos' | 'preview' | 'adopt' | 'routing' | 'chrome' | 'sessionMd' | 'zeropty'
+export type RunnerCap = 'hooks' | 'cards' | 'bridgeTools' | 'model' | 'effort' | 'mode' | 'autoAllow' | 'fork' | 'lightfork' | 'moveHost' | 'move' | 'account' | 'compact' | 'trim' | 'skills' | 'btw' | 'todos' | 'preview' | 'adopt' | 'routing' | 'chrome' | 'sessionMd' | 'zeropty'
 
 /** A session's runner id: 'claude' unless another is on record. */
 export const runnerOf = (s: Pick<Session, 'runner'>) => (s.runner && s.runner !== 'claude' ? s.runner : 'claude')
@@ -25,4 +25,4 @@ export function runnerLabel(s: Pick<Session, 'runner' | 'hostId'>, hosts?: Host[
 }
 
 /** The session menu's items that need a cap (session-menu.tsx ids). */
-export const MENU_CAPS: Record<string, RunnerCap> = { todos: 'todos', compact: 'compact', fork: 'fork', lightfork: 'lightfork', 'trim-log': 'trim', 'move-host': 'move', 'move-account': 'move', 'move-cwd': 'move' }
+export const MENU_CAPS: Record<string, RunnerCap> = { todos: 'todos', compact: 'compact', fork: 'fork', lightfork: 'lightfork', 'trim-log': 'trim', 'move-host': 'moveHost', 'move-account': 'move', 'move-cwd': 'move' }

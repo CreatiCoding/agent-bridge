@@ -11,8 +11,9 @@ import path from 'node:path'
 import crypto from 'node:crypto'
 import { riskyCall, bridgeSelfCall } from './guard.mjs'
 
+// 다른 맥으로 옮기기 (REQ-F-932, moveHost): its rollout goes along. 계정·작업 폴더 옮기기 (move) are Claude Code's.
 // 복제 (REQ-F-931): `codex fork`. 가벼운 복제 (lightfork) is Claude Code's alone: it asks the session for SESSION.md.
-export const CODEX = Object.freeze({ id: 'codex', name: 'Codex', caps: Object.freeze(['cards', 'autoAllow', 'fork']) })
+export const CODEX = Object.freeze({ id: 'codex', name: 'Codex', caps: Object.freeze(['cards', 'autoAllow', 'fork', 'moveHost']) })
 
 /** Where codex keeps its conversations: $CODEX_HOME (as the agent was started with), else ~/.codex. */
 export const codexHome = (env = process.env, home = os.homedir()) => (env.CODEX_HOME && path.isAbsolute(env.CODEX_HOME) ? env.CODEX_HOME : path.join(home, '.codex'))
@@ -228,6 +229,70 @@ export function findRollout(root, id) {
   }
   return null
 }
+/** How many conversations a moved one may stand on (it was copied from one that was copied …): REQ-F-932. */
+export const CODEX_MOVE_CHAIN = 8
+/** The most a moved codex conversation may weigh, its originals included. */
+export const CODEX_MOVE_MAX = 64 * 1024 * 1024
+/** The day folder codex files a rollout under, from its name: rollout-2026-12-01T22-40-55-<id>.jsonl → 2026/12/01. */
+const rolloutDay = (name) => /^rollout-(\d{4})-(\d{2})-(\d{2})T/.exec(name)?.slice(1) ?? null
+
+/**
+ * A codex conversation for its move to another Mac (REQ-F-932): its rollout and those it was copied from (codex fork
+ * writes only what came after, and names the one before in forked_from_id), up to CODEX_MOVE_CHAIN, as one JSON
+ * text `{codexRollouts:[{name, text}]}` (the session's own first). Throws when a file is missing or it is too big.
+ */
+export function codexBundle(root, id) {
+  const out = []
+  let bytes = 0
+  for (let at = id; at && out.length < CODEX_MOVE_CHAIN; ) {
+    const file = findRollout(root, at)
+    if (!file) throw new Error(out.length ? `이 대화가 복제해 온 codex 대화(${at.slice(0, 8)})가 이 맥에 없어요` : '이 맥에 그 codex 대화 기록이 없어요')
+    const text = fs.readFileSync(file, 'utf8')
+    bytes += Buffer.byteLength(text)
+    if (bytes > CODEX_MOVE_MAX) throw new Error(`codex 대화가 너무 커서 옮기지 않았어요 (${Math.round(CODEX_MOVE_MAX / 1048576)}MB 넘음)`)
+    out.push({ name: path.basename(file), text })
+    const from = rolloutMeta(file)?.forkedFrom
+    at = from && CODEX_ID_RE.test(from) && !out.some((x) => x.name.endsWith(`-${from}.jsonl`)) ? from : null
+  }
+  return JSON.stringify({ codexRollouts: out })
+}
+
+/**
+ * A moved codex conversation put where this Mac's codex keeps its own (REQ-F-932): each rollout under its day folder.
+ * A file this Mac already has is kept when it already holds everything sent (it went on here), replaced when what is
+ * sent goes on from it, and refused otherwise (two Macs wrote the same conversation apart). Returns the session's id.
+ */
+export function importCodexBundle(root, text) {
+  let j
+  try {
+    j = JSON.parse(text)
+  } catch {
+    throw new Error('옮겨 온 codex 대화를 읽지 못했어요')
+  }
+  const list = Array.isArray(j?.codexRollouts) ? j.codexRollouts : null
+  if (!list?.length || list.length > CODEX_MOVE_CHAIN) throw new Error('옮겨 온 codex 대화를 읽지 못했어요')
+  const ids = []
+  for (const r of list) {
+    const name = typeof r?.name === 'string' ? r.name : ''
+    const id = rolloutId(name)
+    const day = rolloutDay(name)
+    if (!id || !day || !ROLLOUT_RE.test(name) || typeof r.text !== 'string') throw new Error('옮겨 온 codex 대화 이름이 올바르지 않아요')
+    ids.push(id)
+    const have = findRollout(root, id)
+    if (have) {
+      const old = fs.readFileSync(have, 'utf8')
+      if (old.startsWith(r.text)) continue
+      if (!r.text.startsWith(old)) throw new Error('받는 맥에 이 codex 대화가 따로 이어진 기록이 있어 덮어쓰지 않았어요')
+      fs.writeFileSync(have, r.text, { mode: 0o600 })
+      continue
+    }
+    const dir = path.join(root, ...day)
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 })
+    fs.writeFileSync(path.join(dir, name), r.text, { mode: 0o600, flag: 'wx' })
+  }
+  return ids[0]
+}
+
 /**
  * Every rollout on this Mac (the 맥의 대화 가져오기 list, REQ-F-853): { id, file, mtime, size }, newest written first.
  * Only names and stat are read here; a resumed conversation keeps writing its first day's file, so every day is looked at.

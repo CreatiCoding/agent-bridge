@@ -465,10 +465,15 @@ func moveSession(meta *Sess, target string, toAccount any, newCwd any) M {
 		return "기본 계정"
 	}
 	reopen := !relocate && target == source && !switching
-	// Another runner's conversation is a file only its own Mac has, in its own folder (REQ-F-851): it is opened again
-	// there, never moved.
+	// Another runner's conversation goes to another Mac only (REQ-F-932: its rollout goes along), never to another
+	// account or folder, and only to a Mac that has that runner.
 	if r := runnerOf(meta); r != "" && !reopen {
-		refuse(409, r+" 세션은 띄운 맥·폴더에서만 다시 열 수 있어요")
+		if relocate || switching || target == source {
+			refuse(409, r+" 세션은 다른 맥으로만 옮길 수 있어요")
+		}
+		if hostRunner(target, r) == nil {
+			refuse(409, "받는 맥에 "+r+" 가 없어요 ("+r+"·tmux 필요)")
+		}
 	}
 	st := meta.state()
 	if reopen && truthy(st["alive"]) {

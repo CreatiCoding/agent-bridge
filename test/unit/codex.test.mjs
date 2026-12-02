@@ -6,7 +6,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { CAPS, CLAUDE, can, isClaude, pickRunner, runnerBrief, runnerIdOf } from '../../agent/runners.mjs'
-import { CODEX, CODEX_EFFORTS, codexEffortOk, codexArgs, parseCodexMode, codexModeStr, codexBoxHas, codexHome, codexIdle, codexStatus, codexModels, codexModelOk, codexRunModel, previewIsAnswer, CODEX_MODELS_MAX, codexScreenBody, codexWritingPreview, CODEX_PREVIEW_MAX, convertLine, reasoningText, REASONING_MAX, codexUsage, codexAutoAnswer, codexAutoRisk, codexEditFiles, codexMcpArgs, codexApprovalSig, parseMcpApproval, codexQuestion, codexOptionKind, MCP_APPROVAL_UNKNOWN, findNewRollout, findRollout, hiddenUserText, parseApproval, APPROVAL_UNKNOWN, rolloutId, syncMirror, toolUse, trustDialog, turnOpenAt, slashEchoes, slashOutput, codexPager, codexPicker, listRollouts, rolloutInfo } from '../../agent/codex.mjs'
+import { CODEX, CODEX_EFFORTS, codexEffortOk, codexArgs, parseCodexMode, codexModeStr, codexBoxHas, codexHome, codexIdle, codexStatus, codexModels, codexModelOk, codexRunModel, previewIsAnswer, codexBundle, importCodexBundle, CODEX_MOVE_CHAIN, CODEX_MODELS_MAX, codexScreenBody, codexWritingPreview, CODEX_PREVIEW_MAX, convertLine, reasoningText, REASONING_MAX, codexUsage, codexAutoAnswer, codexAutoRisk, codexEditFiles, codexMcpArgs, codexApprovalSig, parseMcpApproval, codexQuestion, codexOptionKind, MCP_APPROVAL_UNKNOWN, findNewRollout, findRollout, hiddenUserText, parseApproval, APPROVAL_UNKNOWN, rolloutId, syncMirror, toolUse, trustDialog, turnOpenAt, slashEchoes, slashOutput, codexPager, codexPicker, listRollouts, rolloutInfo } from '../../agent/codex.mjs'
 
 const ID = '019a2b3c-4d5e-7f60-8a9b-0c1d2e3f4a5b'
 
@@ -24,6 +24,8 @@ test('another runner can do only what it says, and nothing once its Mac no longe
   assert.ok(can({ runner: 'codex' }, 'cards', runners))
   // 복제 yes (REQ-F-931, codex fork); 가벼운 복제 no (it asks the session for SESSION.md, Claude Code's way).
   assert.ok(can({ runner: 'codex' }, 'fork', runners))
+  // 다른 맥으로 옮기기 yes (REQ-F-932, moveHost); 계정·작업 폴더 옮기기 (move) no.
+  assert.ok(can({ runner: 'codex' }, 'moveHost', runners))
   for (const cap of ['lightfork', 'model', 'mode', 'move', 'compact', 'trim', 'bridgeTools', 'btw', 'skills']) assert.equal(can({ runner: 'codex' }, cap, runners), false, cap)
   assert.equal(can({ runner: 'codex' }, 'cards', {}), false)
   for (const cap of CODEX.caps) assert.ok(CAPS.includes(cap), cap)
@@ -36,7 +38,7 @@ test('a new session names a runner this Mac has, or gets Claude Code', () => {
   assert.equal(pickRunner('codex', ['claude']), null)
   assert.equal(pickRunner('../x', ['claude', '../x']), null)
   assert.equal(pickRunner({}, ['claude']), null)
-  assert.deepEqual(runnerBrief(CODEX, '0.166.0'), { id: 'codex', name: 'Codex', version: '0.166.0', caps: ['cards', 'autoAllow', 'fork'] })
+  assert.deepEqual(runnerBrief(CODEX, '0.166.0'), { id: 'codex', name: 'Codex', version: '0.166.0', caps: ['cards', 'autoAllow', 'fork', 'moveHost'] })
   assert.equal('version' in runnerBrief(CLAUDE), false)
 })
 
@@ -487,6 +489,47 @@ test('codexWritingPreview: the answer codex is writing, read off a 40-column scr
   assert.equal(codexWritingPreview('• 앞 답\n\n› 다음 질문\n\n› Ask Codex to do anything\n', 40), '')
   assert.equal(codexWritingPreview('', 40), '')
   assert.equal(codexWritingPreview(`• ${'가'.repeat(CODEX_PREVIEW_MAX + 10)}\n› x\n`).length, CODEX_PREVIEW_MAX)
+})
+
+test('a codex conversation moves to another Mac with those it was copied from, and is filed where codex keeps its own (REQ-F-932)', () => {
+  const from = fs.mkdtempSync(path.join(os.tmpdir(), 'cx-from-'))
+  const to = fs.mkdtempSync(path.join(os.tmpdir(), 'cx-to-'))
+  try {
+    const parent = '01a231f6-ee56-74b1-84e2-951b0e8e65c8'
+    const child = '01a23242-073d-7d02-b8f2-e71f2e910cf5'
+    const put = (root, day, name, lines) => {
+      fs.mkdirSync(path.join(root, ...day), { recursive: true })
+      fs.writeFileSync(path.join(root, ...day, name), lines.map((l) => JSON.stringify(l)).join('\n') + '\n')
+    }
+    const pName = `rollout-2026-12-01T23-10-00-${parent}.jsonl`
+    const cName = `rollout-2026-12-02T00-38-37-${child}.jsonl`
+    put(from, ['2026', '12', '01'], pName, [{ type: 'session_meta', payload: { id: parent, cwd: '/w' } }, { type: 'event_msg', payload: { type: 'task_complete' } }])
+    put(from, ['2026', '12', '02'], cName, [{ type: 'session_meta', payload: { id: child, cwd: '/w', forked_from_id: parent } }])
+    const bundle = codexBundle(from, child)
+    assert.deepEqual(JSON.parse(bundle).codexRollouts.map((r) => r.name), [cName, pName], 'its own first, then what it was copied from')
+    assert.equal(importCodexBundle(to, bundle), child)
+    assert.equal(fs.readFileSync(path.join(to, '2026', '12', '02', cName), 'utf8'), fs.readFileSync(path.join(from, '2026', '12', '02', cName), 'utf8'))
+    assert.ok(fs.existsSync(path.join(to, '2026', '12', '01', pName)))
+    // Again: the same files are kept. One that went on there is kept; one that went on here replaces it.
+    assert.equal(importCodexBundle(to, bundle), child)
+    fs.appendFileSync(path.join(from, '2026', '12', '02', cName), '{"type":"event_msg","payload":{"type":"task_started"}}\n')
+    importCodexBundle(to, codexBundle(from, child))
+    assert.match(fs.readFileSync(path.join(to, '2026', '12', '02', cName), 'utf8'), /task_started/)
+    // Two Macs wrote it apart: refused, nothing overwritten.
+    fs.writeFileSync(path.join(to, '2026', '12', '02', cName), '{"type":"session_meta","payload":{"id":"x"}}\n')
+    assert.throws(() => importCodexBundle(to, codexBundle(from, child)), /따로 이어진/)
+    // A name that is not codex's, a path in it, or no bundle at all.
+    assert.throws(() => importCodexBundle(to, JSON.stringify({ codexRollouts: [{ name: '../x.jsonl', text: '' }] })), /이름/)
+    assert.throws(() => importCodexBundle(to, 'not json'), /읽지 못했/)
+    assert.throws(() => importCodexBundle(to, JSON.stringify({ codexRollouts: Array.from({ length: CODEX_MOVE_CHAIN + 1 }, () => ({})) })), /읽지 못했/)
+    // What it was copied from missing: not moved half.
+    fs.rmSync(path.join(from, '2026', '12', '01', pName))
+    assert.throws(() => codexBundle(from, child), /복제해 온/)
+    assert.throws(() => codexBundle(from, parent), /기록이 없어요/)
+  } finally {
+    fs.rmSync(from, { recursive: true, force: true })
+    fs.rmSync(to, { recursive: true, force: true })
+  }
 })
 
 test('previewIsAnswer: a preview of an answer the rollout already has is not shown again (REQ-F-851 rule 9d, 1.572)', () => {

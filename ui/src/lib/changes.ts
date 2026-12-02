@@ -26,8 +26,21 @@ export interface Release {
 
 export const CHANGES: Release[] = [
   {
+    version: '1.574',
+    date: '2026-12-02',
+    changes: [
+      {
+        kind: 'added',
+        scope: ['ui', 'server', 'agent'],
+        text: 'Codex 세션을 다른 맥으로 옮겨요: ⋯ → 다른 맥으로 옮기기에서 Codex 가 있는 맥을 고르면, 대화(rollout, 복제해 온 원래 대화까지)를 그 맥의 Codex 로 옮겨 codex resume 으로 이어 열어요. 계정·작업 폴더 바꾸기는 아직 Claude Code 세션만이에요',
+        refs: ['REQ-F-932', 'REQ-F-851', 'ERR-349'],
+      },
+    ],
+  },
+  {
     version: '1.573',
     date: '2026-12-02',
+    commit: '2966509',
     changes: [
       {
         kind: 'added',

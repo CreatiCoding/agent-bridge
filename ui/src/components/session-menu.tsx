@@ -99,7 +99,9 @@ export async function moveTo(s: Session) {
   const all = getStore().state?.hosts ?? []
   const here = all.find((h) => h.id === s.hostId)
   // features.sessionMove off (REQ-F-812): another Mac is not offered, Slack still is.
-  const hosts = featureOn('sessionMove') ? all.filter((h) => h.id !== s.hostId) : []
+  // Another runner's session (Codex, REQ-F-932) goes only to a Mac that has that runner.
+  const runner = runnerOf(s)
+  const hosts = featureOn('sessionMove') ? all.filter((h) => h.id !== s.hostId && (runner === 'claude' || !!h.runners?.some((r) => r.id === runner))) : []
   const slack = canSlack(s)
   if (!hosts.length && !slack) return toast('옮길 다른 맥이 없어요. 다른 맥에서 이 사이트를 열어 연결해 주세요')
   const to = await chooseDialog(
@@ -140,7 +142,7 @@ export async function moveTo(s: Session) {
   const target = hosts.find((h) => h.id === to)
   const dest = target?.name ?? '받는 맥'
   // A Mac with several Claude accounts: which one takes the session there (its main one unless picked).
-  const usable = (target?.accounts ?? []).filter((a) => a.loggedIn !== false)
+  const usable = runner === 'claude' ? (target?.accounts ?? []).filter((a) => a.loggedIn !== false) : []
   let account = ''
   if (usable.length > 1) {
     const pick = await chooseDialog(`${dest} 의 어느 Claude 계정에서 열까요?`, usable.map((a) => ({ value: a.id || MAIN, label: a.name, hint: a.main ? '기본 계정' : undefined })))

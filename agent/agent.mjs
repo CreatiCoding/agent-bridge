@@ -35,7 +35,7 @@ import { ZEROPTY, zeroptyPaths, zeroptyInstalled, installZeropty, muxOf, pickMux
 import { CLAUDE, isClaude, can, pickRunner, runnerBrief } from './runners.mjs'
 import { ExposureRunner, EXPOSURE_FIRST_MS, EXPOSURE_EVERY_MS } from './exposure.mjs'
 import { Adapters, adapterInput } from './adapters.mjs'
-import { CODEX, CODEX_ID_RE, codexArgs, codexAutoAnswer, codexAutoRisk, codexApprovalSig, parseCodexMode, codexModeStr, codexEffortOk, codexModelOk, codexModels, codexRunModel, previewIsAnswer, sessionsRoot, findRollout, findNewRollout, listRollouts, rolloutInfo, rolloutMeta, syncMirror, codexIdle, codexStatus, codexScreenBody, codexWritingPreview, CODEX_WRITING, CODEX_WRITING_MS, codexBoxHas, codexQuestion, codexOptionKind, trustDialog, CODEX_WORKING_RE, slashEchoes, slashOutput, codexPager, codexPicker, parseCodexLoginStatus, parseDeviceAuth, lastWords } from './codex.mjs'
+import { CODEX, CODEX_ID_RE, codexArgs, codexAutoAnswer, codexAutoRisk, codexApprovalSig, parseCodexMode, codexModeStr, codexEffortOk, codexModelOk, codexModels, codexRunModel, codexBundle, importCodexBundle, previewIsAnswer, sessionsRoot, findRollout, findNewRollout, listRollouts, rolloutInfo, rolloutMeta, syncMirror, codexIdle, codexStatus, codexScreenBody, codexWritingPreview, CODEX_WRITING, CODEX_WRITING_MS, codexBoxHas, codexQuestion, codexOptionKind, trustDialog, CODEX_WORKING_RE, slashEchoes, slashOutput, codexPager, codexPicker, parseCodexLoginStatus, parseDeviceAuth, lastWords } from './codex.mjs'
 import { WORKING_RE, COMPACTING_RE, stuckState, inputBoxHas, detectEffort, detectPermissionMode, detectContext, transcriptTurnLooksOpen, transcriptQuietMs, TURN_STALE_MS, transcriptHasPrompt, normalizeMessage, mostlyEnglish, screenNote, mdMaxOf, sysDialogOpen } from './screen.mjs'
 
 const VERSION = '0.2.0'
@@ -4131,7 +4131,37 @@ async function newOther(reqId, sid, rid, { cwd, prompt, autoPush, model, effort,
  * Opens a codex session again on this Mac (a reopen, a wake, a revive): its conversation is codex's rollout here, never
  * a copy from the server. Its id comes from this Mac's own record first.
  */
-async function openCodex(reqId, sid, { conv, cwd, home, autoPush, model, sysPrompt, record, codexMode, codexEffort, codexModel }) {
+/**
+ * A codex session moved here from another Mac (REQ-F-932): its folder made as a Claude Code move makes it (the
+ * repositories from their remotes, the instruction files), and its conversation filed where this Mac's codex keeps
+ * its own (importCodexBundle). Returns the conversation's id, the folder and what to look at.
+ */
+async function moveCodexHere(sid, { transcript, cwd, home, folder }) {
+  const warnings = []
+  let dir = expandHome(home && (cwd === home || String(cwd).startsWith(`${home}/`)) ? path.join(HOME, cwd.slice(home.length)) : cwd)
+  if (!dir) throw new Error('작업 폴더가 없어요')
+  const root = folder?.repos?.find((r) => r.dir === '.')
+  if (root) warnings.push(...(await loadRepo(dir, root)))
+  fs.mkdirSync(dir, { recursive: true })
+  dir = fs.realpathSync(dir)
+  for (const repo of folder?.repos ?? []) if (repo.dir !== '.' && safeDirName(repo.dir)) warnings.push(...(await loadRepo(path.join(dir, repo.dir), repo)))
+  for (const [name, content] of Object.entries(folder?.files ?? {})) {
+    if (!INSTRUCTION_FILES.includes(name)) continue
+    const p = path.join(dir, name)
+    // A link in its place is left alone: writing would overwrite whatever it points at (R1-L9).
+    if (isLink(p)) {
+      warnings.push(`${name}: 링크라서 덮어쓰지 않았습니다`)
+      continue
+    }
+    if (fs.existsSync(p) && fs.readFileSync(p, 'utf8') !== content) backup(p, sid)
+    writePlain(p, content)
+  }
+  const id = importCodexBundle(codexRoot(), transcript)
+  log('info', 'move', `codex 대화 ${id.slice(0, 8)} 를 이 맥으로 옮겨 옴`, sid)
+  return { id, dir, warnings }
+}
+
+async function openCodex(reqId, sid, { conv, cwd, home, autoPush, model, sysPrompt, record, codexMode, codexEffort, codexModel, warnings = [] }) {
   try {
     const old = sessions.get(sid)
     const id = [old?.rollout, record?.rollout, conv].find((x) => typeof x === 'string' && CODEX_ID_RE.test(x))
@@ -4170,7 +4200,7 @@ async function openCodex(reqId, sid, { conv, cwd, home, autoPush, model, sysProm
     }
     saveSessions()
     log('info', 'open', `codex 대화를 이어서 엶 (${s.lineNo}줄)`, sid)
-    emit({ t: 'opened', reqId, sid, ok: true, cwd: dir, warnings: [], account: '' })
+    emit({ t: 'opened', reqId, sid, ok: true, cwd: dir, warnings, account: '' })
   } catch (e) {
     log('error', 'open', `세션을 열지 못함: ${e.message}`, sid)
     emit({ t: 'opened', reqId, sid, ok: false, error: e.message })
@@ -4589,6 +4619,15 @@ const commands = {
     // The whole transcript in plain would go through the server: not while what leaves is sealed (§6.2).
     if (trustSealing()) return emit({ t: 'export', reqId, ok: false, error: '이 맥은 내용을 봉인해 내보내고 있어서 대화 파일을 서버로 보내지 않아요' })
     try {
+      // A codex session (REQ-F-932): its rollout and those it was copied from, as one text the receiving Mac files
+      // where its own codex keeps them. The same text for each part asked: the session is not working meanwhile.
+      const codexId = s ? (isClaude(s) ? null : s.rollout || (() => { throw new Error('이 codex 세션은 아직 대화가 시작되지 않아 옮길 수 없어요') })()) : safeConvId(conv) && !findTranscript(conv, null, { own: true }) && findRollout(codexRoot(), conv) ? conv : null
+      if (codexId) {
+        const all = Buffer.from(codexBundle(codexRoot(), codexId))
+        const at = Math.max(0, Math.min(all.length, Number(from) || 0))
+        const part = all.subarray(at, Math.min(all.length, at + EXPORT_PART))
+        return emit({ t: 'export', reqId, ok: true, data: part.toString('base64'), size: all.length, done: at + part.length >= all.length })
+      }
       // A session that ended was let go here: its conversation is found by its id, in any account's folder.
       // A linked folder's conversations go out only through a session opened on them (its own tool's otherwise).
       const file = s ? transcriptPath(s, sid) : findTranscript(conv, null, { own: true })
@@ -4760,6 +4799,13 @@ const commands = {
         if (rid !== 'codex') throw new Error('이 맥에서 그 실행기를 쓸 수 없어요')
         const r = trustOn() ? trustOpenRecord(sid) : null
         if (trustOn() && !r) throw new Error('이 맥은 서버를 믿지 않는 모드라, 이 맥에 기록이 있는 세션만 다시 열 수 있어요')
+        // Moved here from another Mac (REQ-F-932): the folder as a Claude Code move makes it (its repositories from
+        // their remotes), and the conversation filed where this Mac's codex keeps its own, then resumed as a reopen.
+        if (!r && !local && typeof transcript === 'string' && transcript.startsWith('{"codexRollouts"')) {
+          if (!safeConvId(sid)) throw new Error('세션 id 가 올바르지 않아요')
+          const moved = await moveCodexHere(sid, { transcript, cwd, home, folder })
+          return await openCodex(reqId, sid, { conv: moved.id, cwd: moved.dir, autoPush, model, sysPrompt, record: null, codexMode, codexEffort, codexModel, warnings: moved.warnings })
+        }
         return await openCodex(reqId, sid, r ? { conv: r.conv, cwd: r.cwd, autoPush: r.autoPush, model: r.model, record: r, sysPrompt } : { conv, cwd, home, autoPush, model, sysPrompt, record: known, codexMode, codexEffort, codexModel })
       }
       // Only a session this Mac has a record of, from that record: nothing the server sends with it (REQ-S-092).

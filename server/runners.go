@@ -13,7 +13,7 @@ import (
 var runnerIDRe = regexp.MustCompile(`^[a-z][a-z0-9-]{0,15}$`)
 
 // RUNNER_CAPS: what a runner may say it can do; anything else it sends is dropped (agent/runners.mjs CAPS).
-var RUNNER_CAPS = []string{"hooks", "cards", "bridgeTools", "model", "effort", "mode", "autoAllow", "fork", "lightfork", "move", "account", "compact", "trim", "skills", "btw", "todos", "preview", "adopt", "routing", "chrome", "sessionMd", "zeropty"}
+var RUNNER_CAPS = []string{"hooks", "cards", "bridgeTools", "model", "effort", "mode", "autoAllow", "fork", "lightfork", "move", "moveHost", "account", "compact", "trim", "skills", "btw", "todos", "preview", "adopt", "routing", "chrome", "sessionMd", "zeropty"}
 
 // cleanRunners: the runners a Mac said it has, as kept on its host: at most 8, ids and caps from the known shapes.
 func cleanRunners(v any) any {
@@ -222,8 +222,11 @@ func runnerGate(meta *Sess, op string, b M) {
 	}
 	if op == "move" {
 		h, _ := b["hostId"].(string)
-		if (h != "" && h != meta.host()) || b["account"] != nil {
+		// To another Mac is moveHost (a codex session can, REQ-F-932); to another account stays move.
+		if b["account"] != nil {
 			cap = "move"
+		} else if h != "" && h != meta.host() {
+			cap = "moveHost"
 		}
 	}
 	if op == "settings" && b["autoAllow"] == true {

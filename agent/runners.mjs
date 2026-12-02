@@ -16,7 +16,7 @@
  * - preview: what is being written, read off the screen. adopt: 가져오기. routing: 모델 라우팅. chrome: Claude in Chrome.
  * - sessionMd: SESSION.md kept with the session. zeropty: runs in zeropty (otherwise tmux only).
  */
-export const CAPS = Object.freeze(['hooks', 'cards', 'bridgeTools', 'model', 'effort', 'mode', 'autoAllow', 'fork', 'lightfork', 'move', 'account', 'compact', 'trim', 'skills', 'btw', 'todos', 'preview', 'adopt', 'routing', 'chrome', 'sessionMd', 'zeropty'])
+export const CAPS = Object.freeze(['hooks', 'cards', 'bridgeTools', 'model', 'effort', 'mode', 'autoAllow', 'fork', 'lightfork', 'move', 'moveHost', 'account', 'compact', 'trim', 'skills', 'btw', 'todos', 'preview', 'adopt', 'routing', 'chrome', 'sessionMd', 'zeropty'])
 
 /** Runner ids as they are written in sessions.json and sent to the server: short, lowercase. */
 export const RUNNER_ID_RE = /^[a-z][a-z0-9-]{0,15}$/
