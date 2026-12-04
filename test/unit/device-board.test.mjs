@@ -1,7 +1,7 @@
 // 설정 → 기기 (REQ-F-842, AC-1538): what a host's card says, and that its addresses keep working.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { boardOrder, diskTone, meters, tidyCardText, tidyModeText } from '../../ui/src/lib/device-board.ts'
+import { boardOrder, diskFree, diskTone, meters, tidyCardText, tidyModeText } from '../../ui/src/lib/device-board.ts'
 
 const bytes = (n) => `${Math.round(n / 1024 ** 3)}G`
 const G = 1024 ** 3
@@ -54,4 +54,15 @@ test('router: /settings opens 기기, the old tab addresses and /disk?host still
   assert.deepEqual(matchRoute('/settings/prompt'), { name: 'settings', tab: 'prompt' })
   assert.deepEqual(matchRoute('/disk?host=abc-1'), { name: 'disk', host: 'abc-1' })
   assert.equal(href({ name: 'disk', host: 'abc-1' }), '/disk?host=abc-1')
+})
+
+// 새 세션 의 기기 칩 (REQ-F-933, AC-1865): 남은 디스크, 디스크 막대와 같은 색 규칙.
+test('diskFree: free space for the 새 세션 device chip, coloured like the disk bar', () => {
+  assert.deepEqual(diskFree({ cpu: null, cores: null, memUsed: null, memTotal: null, disk: { total: 228 * G, used: 209 * G, avail: 19 * G, pct: 91.8 } }, bytes), { text: '19G 남음', tone: 'warn' })
+  assert.deepEqual(diskFree({ cpu: null, cores: null, memUsed: null, memTotal: null, disk: { total: 228 * G, used: 170 * G, avail: 58 * G, pct: 76.2 } }, bytes), { text: '58G 남음', tone: 'ok' })
+  assert.equal(diskFree({ cpu: null, cores: null, memUsed: null, memTotal: null, disk: { total: 100 * G, used: 96 * G, avail: 4 * G, pct: 96 } }, bytes).tone, 'bad')
+  assert.deepEqual(diskFree({ cpu: null, cores: null, memUsed: null, memTotal: null, disk: { total: null, used: null, avail: 5 * G, pct: null } }, bytes), { text: '5G 남음', tone: 'ok' })
+  assert.equal(diskFree({ cpu: 1, cores: 1, memUsed: null, memTotal: null, disk: { total: null, used: null, avail: null, pct: 50 } }, bytes), null, '남은 공간을 안 보냈으면 안 보임')
+  assert.equal(diskFree({ cpu: 1, cores: 1, memUsed: null, memTotal: null, disk: null }, bytes), null)
+  assert.equal(diskFree(null, bytes), null)
 })

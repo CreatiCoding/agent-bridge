@@ -26,8 +26,21 @@ export interface Release {
 
 export const CHANGES: Release[] = [
   {
+    version: '1.575',
+    date: '2026-12-05',
+    changes: [
+      {
+        kind: 'added',
+        scope: ['ui'],
+        text: '새 세션의 기기 버튼마다 그 맥의 남은 디스크를 보여 줘요(" · 18.8GB 남음"). 85% 이상 차면 주황, 95% 이상이면 빨강이에요',
+        refs: ['REQ-F-933'],
+      },
+    ],
+  },
+  {
     version: '1.574',
     date: '2026-12-02',
+    commit: 'cabfea4',
     changes: [
       {
         kind: 'added',

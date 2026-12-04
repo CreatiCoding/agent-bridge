@@ -38,7 +38,14 @@ export function meters(sys: SysUse | null | undefined, bytes: (n: number) => str
   return out
 }
 
-const MODE_TEXT = { auto: '자동', suggest: '제안만', off: '끔' } as const
+/** 새 세션's 기기 chip (REQ-F-933): `20GB 남음`, coloured by the same rule as the disk bar. Null when the agent sent no free space. */
+export function diskFree(sys: SysUse | null | undefined, bytes: (n: number) => string): { text: string; tone: Tone } | null {
+  const d = sys?.disk
+  if (!d || d.avail == null) return null
+  return { text: `${bytes(d.avail)} 남음`, tone: d.pct != null ? diskTone(d.pct) : 'ok' }
+}
+
+const MODE_TEXT ={ auto: '자동', suggest: '제안만', off: '끔' } as const
 
 /** 세션 정리's mode in a word: 자동 · 제안만 · 끔 (REQ-F-840; 제안만 for the first 7 days or someone else's host). */
 export function tidyModeText(t: Pick<TidyBrief, 'mode'>) {

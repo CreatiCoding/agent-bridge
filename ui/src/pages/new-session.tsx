@@ -8,6 +8,8 @@ import { defaultFolder, folderStamp } from '../lib/folder'
 import { getPref, setPref } from '../lib/local'
 import { back, go } from '../lib/router'
 import { hostIcon, KINDS } from '../lib/sessions'
+import { diskFree } from '../lib/device-board'
+import { bytes } from '../lib/format'
 import { NONE, useStore } from '../lib/store'
 import type { Options } from '../lib/types'
 import { Badge, Button, Empty, Field, Icon, IconButton, NO_AUTOFILL, Segmented, Spinner, Switch, useWide } from '../kit'
@@ -226,12 +228,21 @@ export function NewSessionPage() {
         <div className="page">
           {online.length > 1 ? (
             <Field label="기기">
-              <div className="hstack">
-                {online.map((h) => (
-                  <Button key={h.id} tone={h.id === host?.id ? 'soft' : 'plain'} icon={hostIcon(h.kind)} onClick={() => (setHostId(h.id), setPref('newHost', h.id))}>
-                    {h.name} <span className="muted" style={{ fontWeight: 400 }}>{KINDS[h.kind] ?? ''}</span>
-                  </Button>
-                ))}
+              <div className="hstack" style={{ flexWrap: 'wrap' }}>
+                {online.map((h) => {
+                  const free = diskFree(h.sys, bytes)
+                  return (
+                    <Button key={h.id} tone={h.id === host?.id ? 'soft' : 'plain'} icon={hostIcon(h.kind)} onClick={() => (setHostId(h.id), setPref('newHost', h.id))}>
+                      {h.name} <span className="muted" style={{ fontWeight: 400 }}>{KINDS[h.kind] ?? ''}</span>
+                      {free ? (
+                        <span className={free.tone === 'ok' ? 'muted' : undefined} style={{ fontWeight: 400, ...(free.tone === 'ok' ? null : { color: free.tone === 'bad' ? 'var(--red)' : 'var(--amber)' }) }} title="디스크 남은 공간">
+                          {' · '}
+                          {free.text}
+                        </span>
+                      ) : null}
+                    </Button>
+                  )
+                })}
               </div>
             </Field>
           ) : null}
