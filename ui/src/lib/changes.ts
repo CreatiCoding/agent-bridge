@@ -26,8 +26,21 @@ export interface Release {
 
 export const CHANGES: Release[] = [
   {
+    version: '1.576',
+    date: '2026-12-06',
+    changes: [
+      {
+        kind: 'added',
+        scope: ['ui'],
+        text: '폰의 목록 상단바에도 사용량 링을 둬요. 누르면 Claude·Codex 의 주간·5시간 사용량과 다시 차기까지 남은 시간이 보여요',
+        refs: ['REQ-F-934'],
+      },
+    ],
+  },
+  {
     version: '1.575',
     date: '2026-12-05',
+    commit: 'e6fe901',
     changes: [
       {
         kind: 'added',

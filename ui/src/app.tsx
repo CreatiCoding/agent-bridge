@@ -24,7 +24,7 @@ import { CwdSheet } from './components/cwd-sheet'
 import { HandoffSheet } from './components/codex-handoff'
 import { listView, newGroup, SessionList, setListView } from './components/session-list'
 import { useRelay } from './components/relay-status'
-import { RailUsage } from './components/rail-usage'
+import { RailUsage, TopUsage } from './components/rail-usage'
 import { RailLocalFull } from './components/rail-localfull'
 import { SessionPage } from './pages/session-page'
 import { StateWait, useStateLoaded } from './components/state-wait'
@@ -192,6 +192,7 @@ function Sidebar({ route, me, onNotices }: { route: Route; me: Me | null; onNoti
             <Logo />
             <span>Agent Bridge</span>
           </a>
+          <TopUsage />
           {featureOn('reports') ? <QuickReportButton sid={activeId} /> : null}
           {onNotices ? <Bell onClick={onNotices} /> : null}
           <MenuButton me={me} />

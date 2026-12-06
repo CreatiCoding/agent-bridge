@@ -4,6 +4,7 @@
 // Drawn like a watch's activity rings around the runner's mark: the weekly limit on the outer ring, the 5-hour one
 // inside it, so the rail's 52 px holds both without bars.
 import { useTick } from '../kit'
+import { type MenuEntry, openMenu } from '../kit/overlay'
 import { clock } from '../lib/format'
 import { NONE, useStore } from '../lib/store'
 import type { Session } from '../lib/types'
@@ -58,6 +59,19 @@ function Row({ k, label, l, now }: { k: string; label: string; l: Limit; now: nu
   )
 }
 
+/** The rings of one runner: the weekly limit outside, the 5-hour one inside (only one reported: that one outside). */
+function Rings({ r }: { r: RunnerUsage }) {
+  const rings = [r.week, r.fiveHour].filter((l): l is Limit => !!l)
+  return (
+    <svg className={`rail-ring ${r.id}`} width={SIZE} height={SIZE} viewBox={`0 0 ${SIZE} ${SIZE}`} aria-hidden>
+      {rings.map((l, i) => (
+        <Ring key={i} r={RINGS[i].r} w={RINGS[i].w} l={l} />
+      ))}
+      <path className="rail-ring-mark" d={MARK[r.id]} transform={`translate(${C - MARK_PX / 2} ${C - MARK_PX / 2}) scale(${MARK_PX / 24})`} />
+    </svg>
+  )
+}
+
 export function RailUsage() {
   useTick(60_000)
   const now = Date.now()
@@ -66,22 +80,48 @@ export function RailUsage() {
   if (!list.length) return null
   return (
     <div className="rail-usage" aria-label="사용량">
-      {list.map((r) => {
-        // The weekly limit takes the outer ring; with only one limit reported, that one does.
-        const rings = [r.week, r.fiveHour].filter((l): l is Limit => !!l)
-        return (
-          <div key={r.id} className="rail-usage-group" title={r.from ? `${r.name} 사용량 · 세션 "${r.from}" 이 알린 값` : `${r.name} 사용량`}>
-            <svg className={`rail-ring ${r.id}`} width={SIZE} height={SIZE} viewBox={`0 0 ${SIZE} ${SIZE}`} role="img" aria-label={r.name}>
-              {rings.map((l, i) => (
-                <Ring key={i} r={RINGS[i].r} w={RINGS[i].w} l={l} />
-              ))}
-              <path className="rail-ring-mark" d={MARK[r.id]} transform={`translate(${C - MARK_PX / 2} ${C - MARK_PX / 2}) scale(${MARK_PX / 24})`} />
-            </svg>
-            {r.week ? <Row k="주" label={`${r.name} 주간`} l={r.week} now={now} /> : null}
-            {r.fiveHour ? <Row k="5h" label={`${r.name} 5시간`} l={r.fiveHour} now={now} /> : null}
-          </div>
-        )
-      })}
+      {list.map((r) => (
+        <div key={r.id} className="rail-usage-group" title={r.from ? `${r.name} 사용량 · 세션 "${r.from}" 이 알린 값` : `${r.name} 사용량`}>
+          <Rings r={r} />
+          {r.week ? <Row k="주" label={`${r.name} 주간`} l={r.week} now={now} /> : null}
+          {r.fiveHour ? <Row k="5h" label={`${r.name} 5시간`} l={r.fiveHour} now={now} /> : null}
+        </div>
+      ))}
     </div>
+  )
+}
+
+const most = (r: RunnerUsage) => Math.max(r.week?.pct ?? 0, r.fiveHour?.pct ?? 0)
+const line = (name: string, l: Limit, now: number) => {
+  const left = untilReset(l.resetsAt, now)
+  return { label: `${name} ${Math.round(l.pct)}%`, hint: left ? `${left} 뒤 다시 차요` : undefined }
+}
+
+/**
+ * The same limits on a phone's top bar (REQ-F-934): the rail is not there, so one button carries the rings of the
+ * runner nearest its limit, and a tap lists every runner's numbers and when they fill again.
+ */
+export function TopUsage() {
+  useTick(60_000)
+  const now = Date.now()
+  const sessions = useStore((st) => st.state?.sessions ?? NONE) as readonly Session[]
+  const list = railUsage(sessions, now)
+  if (!list.length) return null
+  const top = list.reduce((a, b) => (most(b) > most(a) ? b : a))
+  const label = `사용량 · ${list.map((r) => `${r.name} ${Math.round(most(r))}%`).join(' · ')}`
+  const open = (el: HTMLElement) => {
+    const items: MenuEntry[] = list.flatMap((r) => [
+      { header: r.name },
+      ...(r.week ? [line('주간', r.week, now)] : []),
+      ...(r.fiveHour ? [line('5시간', r.fiveHour, now)] : []),
+    ])
+    openMenu(items, el, '사용량')
+  }
+  return (
+    <span className="rail-usage top-usage">
+      <button type="button" className="icon-btn" aria-label={label} title={label} onClick={(e) => open(e.currentTarget)}>
+        <Rings r={top} />
+      </button>
+    </span>
   )
 }

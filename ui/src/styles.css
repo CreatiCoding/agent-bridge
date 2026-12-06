@@ -1193,6 +1193,14 @@ select.input {
 .rail-usage-k {
   color: var(--muted);
 }
+/* On a phone's top bar (REQ-F-934): the rings fill the 36 px button, the top bar's flex leaves them their width. */
+.top-usage {
+  display: contents;
+}
+.top-usage .icon-btn {
+  flex: none;
+  padding: 0;
+}
 @media (prefers-reduced-motion: reduce) {
   .side {
     transition: none;
