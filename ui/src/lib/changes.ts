@@ -26,8 +26,21 @@ export interface Release {
 
 export const CHANGES: Release[] = [
   {
+    version: '1.577',
+    date: '2026-12-12',
+    changes: [
+      {
+        kind: 'security',
+        scope: ['server'],
+        text: '서버와 맥용 서버(local --full)를 Go 1.27.5 로(GO-2026-7037·7038·7039·7049·7051·7052), 조작 페이지·문서 사이트 빌드를 node 22.24.0 으로(Node.js 보안 릴리스). 동작은 그대로다.',
+        refs: ['ASM-071'],
+      },
+    ],
+  },
+  {
     version: '1.576',
     date: '2026-12-06',
+    commit: '6e6994a',
     changes: [
       {
         kind: 'added',
