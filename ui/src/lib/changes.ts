@@ -26,8 +26,27 @@ export interface Release {
 
 export const CHANGES: Release[] = [
   {
+    version: '1.578',
+    date: '2026-12-12',
+    changes: [
+      {
+        kind: 'added',
+        scope: ['agent', 'ui'],
+        text: '입력칸의 / 메뉴에 스킬·명령의 argument-hint 를 이름 옆에 회색으로 보인다. 스킬을 고르면 커서 뒤에도 흐리게 보인다(머리말의 따옴표는 뗀다).',
+        refs: ['REQ-F-153', 'REQ-F-301'],
+      },
+      {
+        kind: 'changed',
+        scope: ['ui'],
+        text: '/ 뒤에 글자를 쓰면 이름이 그 글자로 시작하는 것만 이름순으로 보인다(전에는 이름 어디에든 들어 있으면 쓴 횟수순으로 8개). 아무것도 안 썼을 때 같은 접두사 스킬이 5개 이상이면 "/book-* 40개" 한 줄로 접고, 고르면 그 묶음만 남는다. 60줄까지 스크롤로 본다.',
+        refs: ['REQ-F-153'],
+      },
+    ],
+  },
+  {
     version: '1.577',
     date: '2026-12-12',
+    commit: 'b5a334c',
     changes: [
       {
         kind: 'security',

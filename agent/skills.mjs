@@ -27,20 +27,26 @@ function hiddenFromUser(file        )          {
   }
 }
 
-function frontmatterDescription(file        )                     {
+/** One front matter value: a block (`>` folded or `|` literal) joins the lines indented under it (78), a plain one loses its quotes. */
+function frontmatterValue(fm        , key        , max        )                     {
+  const block = new RegExp(`^${key}:\\s*[>|][-+]?\\s*\\n((?:[ \\t]+.*(?:\\n|$))+)`, 'm').exec(fm)
+  if (block) {
+    const d = block[1] .split('\n').map((l) => l.trim()).filter(Boolean).join(' ')
+    return d ? d.slice(0, max) : undefined
+  }
+  const d = new RegExp(`^${key}:[ \\t]*(.+)$`, 'm').exec(fm)?.[1]?.trim().replace(/^["']|["']$/g, '')
+  return d ? d.slice(0, max) : undefined
+}
+
+/** The row's description and argument hint (`argument-hint`, what Claude Code shows after the name), when the file has them. */
+function frontmatterInfo(file        )                                                    {
   try {
-    const head = readFileSync(file, 'utf8').slice(0, 4000)
-    const fm = /^---\n([\s\S]*?)\n---/.exec(head)?.[1] ?? ''
-    // A block description (`>` folded or `|` literal) continues on the lines indented under it (78).
-    const block = /^description:\s*[>|][-+]?\s*\n((?:[ \t]+.*(?:\n|$))+)/m.exec(fm)
-    if (block) {
-      const d = block[1] .split('\n').map((l) => l.trim()).filter(Boolean).join(' ')
-      return d ? d.slice(0, 200) : undefined
-    }
-    const d = /^description:\s*(.+)$/m.exec(fm)?.[1]?.trim().replace(/^["']|["']$/g, '')
-    return d ? d.slice(0, 200) : undefined
+    const fm = /^---\r?\n([\s\S]*?)\r?\n---/.exec(readFileSync(file, 'utf8').slice(0, 4000))?.[1]?.replace(/\r\n/g, '\n') ?? ''
+    const description = frontmatterValue(fm, 'description', 200)
+    const argumentHint = frontmatterValue(fm, 'argument-hint', 80)
+    return { ...(description ? { description } : {}), ...(argumentHint ? { argumentHint } : {}) }
   } catch {
-    return undefined
+    return {}
   }
 }
 
@@ -59,13 +65,13 @@ function scanDir(base        , source                     , prefix = '')        
   // A SKILL.md at the top of the install folder is the plugin's own skill (78).
   if (existsSync(join(base, 'SKILL.md')) && !hiddenFromUser(join(base, 'SKILL.md'))) {
     const top = join(base, 'SKILL.md')
-    out.push({ name: prefix + basename(base), kind: 'skill', source, ...(frontmatterDescription(top) ? { description: frontmatterDescription(top) } : {}) })
+    out.push({ name: prefix + basename(base), kind: 'skill', source, ...frontmatterInfo(top) })
   }
   for (const skills of [join(base, 'skills'), ...manifestSkills]) {
     try {
       for (const n of readdirSync(skills)) {
         const f = join(skills, n, 'SKILL.md')
-        if (existsSync(f) && !hiddenFromUser(f)) out.push({ name: prefix + n, kind: 'skill', source, ...(frontmatterDescription(f) ? { description: frontmatterDescription(f) } : {}) })
+        if (existsSync(f) && !hiddenFromUser(f)) out.push({ name: prefix + n, kind: 'skill', source, ...frontmatterInfo(f) })
       }
     } catch {}
   }
@@ -85,7 +91,7 @@ function scanDir(base        , source                     , prefix = '')        
         continue
       }
       if (st.isDirectory()) walk(p, [...ns, n])
-      else if (n.endsWith('.md')) out.push({ name: prefix + [...ns, n.slice(0, -3)].join(':'), kind: 'command', source, ...(frontmatterDescription(p) ? { description: frontmatterDescription(p) } : {}) })
+      else if (n.endsWith('.md')) out.push({ name: prefix + [...ns, n.slice(0, -3)].join(':'), kind: 'command', source, ...frontmatterInfo(p) })
     }
   }
   for (const c of [join(base, 'commands'), ...manifestCommands]) walk(c, [])
@@ -289,7 +295,7 @@ export function skillMenu(skills             , counts                           
   const direct = skills.filter((s) => n(counts.direct, s) > 0).sort((a, b) => n(counts.direct, b) - n(counts.direct, a) || a.name.localeCompare(b.name))
   const auto = skills.filter((s) => !n(counts.direct, s) && n(counts.auto, s) > 0).sort((a, b) => n(counts.auto, b) - n(counts.auto, a) || a.name.localeCompare(b.name))
   const other = skills.filter((s) => !n(counts.direct, s) && !n(counts.auto, s)).sort((a, b) => a.name.localeCompare(b.name))
-  const row = (s           , count        ) => ({ name: s.name, kind: s.kind, source: s.source, count, ...(s.description ? { description: s.description } : {}) })
+  const row = (s           , count        ) => ({ name: s.name, kind: s.kind, source: s.source, count, ...(s.description ? { description: s.description } : {}), ...(s.argumentHint ? { argumentHint: s.argumentHint } : {}) })
   return { direct: direct.map((s) => row(s, n(counts.direct, s))), auto: auto.map((s) => row(s, n(counts.auto, s))), other: other.map((s) => row(s, 0)) }
 }
 

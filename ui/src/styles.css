@@ -2526,6 +2526,7 @@ select.input {
   }
 }
 .inputbox {
+  position: relative;
   display: flex;
   align-items: flex-end;
   gap: 4px;
@@ -3334,6 +3335,31 @@ li:hover > .todo-del,
 .slash-item b {
   font-family: var(--mono);
   font-size: var(--fs-small);
+}
+/* argument-hint (REQ-F-153): gray, after the name, never squeezing the name out. */
+.slash-item .slash-hint {
+  font-family: var(--mono);
+  font-size: var(--fs-small);
+  font-style: normal;
+  color: var(--muted);
+  white-space: nowrap;
+  flex: none;
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* The picked skill's argument-hint after the cursor: the typed text drawn invisibly, then the hint, over the box. */
+.slash-ghost {
+  position: absolute;
+  pointer-events: none;
+  color: var(--muted);
+  white-space: pre;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-sizing: border-box;
+}
+.slash-ghost span {
+  visibility: hidden;
 }
 .slash-item span {
   font-size: var(--fs-small);

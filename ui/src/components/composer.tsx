@@ -5,7 +5,7 @@
 // With 음성 입력 on (설정 → 음성), a microphone button turns 음성 모드 on: the box gives way to a panel that keeps
 // listening and gathers what is said, sent with one press (components/voice-mode.tsx); on a PC a key does the same.
 import { SlotSections } from './slot-parts'
-import { forwardRef, Fragment, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode } from 'react'
+import { forwardRef, Fragment, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { get } from '../lib/api'
 import { shrinkImage } from '../lib/image'
 import { isVideo, uploadable, uploadVideo, UPLOADS, type SentVideo } from '../lib/video'
@@ -23,14 +23,10 @@ import { registerComposer } from '../lib/builtin-actions'
 import { resolve, type SlotItem } from '../lib/slots'
 import { SlotContext, SlotRender, useSlots } from '../lib/slot-view'
 import { swipeBegin, swipeMove, type Swipe } from '../lib/composer-swipe'
+import { slashGhost, slashPick, slashRows, type SlashSkill } from '../lib/slash'
 import type { IconName } from '../kit'
 
-interface Skill {
-  name: string
-  kind?: string
-  description?: string
-  count?: number
-}
+type Skill = SlashSkill
 
 // The pictures in a paste: some browsers put them only in items, not in files.
 const pastedImages = (d: DataTransfer) => {
@@ -159,7 +155,21 @@ export const Composer = forwardRef<ComposerHandle, { session: Session; history: 
       .then((r) => setSkills(r.skills))
       .catch(() => setSkills([]))
   }, [slash, skills, session.id])
-  const matches = slash && skills ? skills.filter((s) => s.name.toLowerCase().includes(slash[1].toLowerCase())).slice(0, 8) : []
+  const matches = slash && skills ? slashRows(skills, slash[1]) : []
+  // The picked row stays in view as ↑/↓ go past the menu's edge (it scrolls once it holds more than fits).
+  const menu = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    menu.current?.querySelector<HTMLElement>('.slash-item.on')?.scrollIntoView({ block: 'nearest' })
+  }, [pick, matches.length])
+  // Once a skill is picked ("/name "), its argument-hint is drawn after the cursor, over the box, as Claude Code does.
+  const ghost = slashGhost(skills, text)
+  const [ghostAt, setGhostAt] = useState<CSSProperties | null>(null)
+  useLayoutEffect(() => {
+    const ta = box.current
+    if (!ghost || !ta) return setGhostAt(null)
+    const cs = getComputedStyle(ta)
+    setGhostAt({ left: ta.offsetLeft, top: ta.offsetTop, width: ta.clientWidth, font: cs.font, lineHeight: cs.lineHeight, padding: cs.padding, letterSpacing: cs.letterSpacing })
+  }, [ghost, winH])
 
   const addFiles = async (files: FileList | File[]) => {
     // Videos and any other file go up as they are (REQ-F-830); pictures ride in the message.
@@ -303,7 +313,7 @@ export const Composer = forwardRef<ComposerHandle, { session: Session; history: 
     }
     if (matches.length && (e.key === 'Tab' || (e.key === 'Enter' && !e.shiftKey))) {
       e.preventDefault()
-      setText(`/${matches[Math.min(pick, matches.length - 1)].name} `)
+      setText(slashPick(matches[Math.min(pick, matches.length - 1)]))
       return
     }
     if (e.key === 'Enter' && !e.shiftKey && enterSends) {
@@ -504,11 +514,21 @@ export const Composer = forwardRef<ComposerHandle, { session: Session; history: 
           height (styles.css .slot-composer) so the box and its send button stay in view. */}
       <SlotSections slot="composer.before" ctx={slotCtx} className="slot-sections slot-composer" />
       {matches.length ? (
-        <div className="slash-menu" role="listbox">
-          {matches.map((s, i) => (
-            <button key={s.name} type="button" role="option" aria-selected={i === pick} className={`slash-item${i === pick ? ' on' : ''}`} onMouseDown={(e) => (e.preventDefault(), setText(`/${s.name} `), box.current?.focus())}>
-              <b>/{s.name}</b>
-              <span>{s.description}</span>
+        <div className="slash-menu" role="listbox" ref={menu}>
+          {matches.map((r, i) => (
+            <button key={'skill' in r ? r.skill.name : `${r.prefix}*`} type="button" role="option" aria-selected={i === pick} className={`slash-item${i === pick ? ' on' : ''}`} onMouseDown={(e) => (e.preventDefault(), setText(slashPick(r)), setPick(0), box.current?.focus())}>
+              {'skill' in r ? (
+                <>
+                  <b>/{r.skill.name}</b>
+                  {r.skill.argumentHint ? <i className="slash-hint">{r.skill.argumentHint}</i> : null}
+                  <span>{r.skill.description}</span>
+                </>
+              ) : (
+                <>
+                  <b>/{r.prefix}*</b>
+                  <span>{r.size}개</span>
+                </>
+              )}
             </button>
           ))}
         </div>
@@ -570,6 +590,12 @@ export const Composer = forwardRef<ComposerHandle, { session: Session; history: 
       ) : (
       /* One glass card: the text on top, and under it a row of 사진 · the session's chips · 보내기. */
       <div className="inputbox" onTouchStart={swipeStart} onTouchMove={swipeStep} onTouchEnd={() => (swipe.current = null)}>
+        {ghost && ghostAt ? (
+          <div className="slash-ghost" aria-hidden style={ghostAt}>
+            <span>{text}</span>
+            {ghost}
+          </div>
+        ) : null}
         <textarea
           ref={box}
           rows={1}
