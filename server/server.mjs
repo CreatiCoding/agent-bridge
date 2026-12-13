@@ -4517,7 +4517,7 @@ async function api(req, res, url, uid) {
     if (!r.ok) throw new Refuse(403, r.error || '관리자 권한을 열지 못했어요')
     st.until = Number(r.until) || Date.now() + 300_000
     for (const areq of [...st.asks.keys()]) sudoAnswer(hostId, areq, true)
-    record(uid, hostId, { area: 'sudo', text: '관리자 권한을 5분 열었음' })
+    record(uid, hostId, { area: 'sudo', text: '관리자 권한을 1시간 열었음' })
     broadcastState(uid)
     return json(res, 200, { ok: true, until: st.until })
   }

@@ -653,10 +653,11 @@ export function riskyCall(tool, { cwd = '', home = '' } = {}) {
 }
 
 /**
- * 관리자 권한 (REQ-F-764). The admin password typed on the web is kept in the agent's memory this long, sudo's own
- * default, and never written anywhere.
+ * 관리자 권한 (REQ-F-764). The admin password typed on the web is kept in the agent's memory this long (one hour, the
+ * operator's choice in 1.579: five minutes meant typing it again in the middle of longer root work), and never written
+ * anywhere.
  */
-export const SUDO_WINDOW_MS = 300_000
+export const SUDO_WINDOW_MS = 3_600_000
 const shq1 = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`
 /**
  * The `sudo` a bridge session finds first on its PATH. Without a terminal, sudo asks a helper for the password only

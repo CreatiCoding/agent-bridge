@@ -411,7 +411,7 @@ func apiHosts(req *Req, res *Res, u *url.URL, uid string) bool {
 		for _, areq := range append([]string{}, st.asks.Keys()...) {
 			sudoAnswer(hostID, areq, true, "")
 		}
-		record(uid, hostID, M{"area": "sudo", "text": "관리자 권한을 5분 열었음"})
+		record(uid, hostID, M{"area": "sudo", "text": "관리자 권한을 1시간 열었음"})
 		hostSudoAfter(uid, hostID, "open")
 		broadcastState(uid)
 		jsonRes(res, 200, M{"ok": true, "until": st.until})

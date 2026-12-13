@@ -34,12 +34,12 @@ test('sudo 감싸기: -A 를 붙여 askpass 를 쓰고, -S·-n 은 그대로 넘
   assert.match(helper, /-H @'\/x\/hook\.header'/)
   assert.match(helper, /\/askpass\?/)
   assert.match(helper, /\[ -n "\$CB_HOOK" \] \|\| exit 1/)
-  assert.equal(SUDO_WINDOW_MS, 300_000)
+  assert.equal(SUDO_WINDOW_MS, 3_600_000)
   assert.equal(tailOf('abc', 10), 'abc')
   assert.equal(tailOf('0123456789abc', 3), '…(앞 10자 생략)\nabc')
 })
 
-test('관리자 권한: 비밀번호를 물어 맥에만 넘기고, 5분 열린 동안은 묻지 않으며, :sudo 결과를 대화에 남긴다 (1.208)', async () => {
+test('관리자 권한: 비밀번호를 물어 맥에만 넘기고, 열린 동안은 묻지 않으며, :sudo 결과를 대화에 남긴다 (1.208)', async () => {
   const s = await startServer()
   const A = 'aaaaaaaa-0000-4000-8000-00000000000a'
   const PW = 'pw-zz9-SECRET'

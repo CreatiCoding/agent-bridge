@@ -26,8 +26,21 @@ export interface Release {
 
 export const CHANGES: Release[] = [
   {
+    version: '1.579',
+    date: '2026-12-13',
+    changes: [
+      {
+        kind: 'changed',
+        scope: ['agent', 'ui', 'server'],
+        text: '관리자 권한(sudo)을 한 번 열면 5분이 아니라 1시간 동안 다시 묻지 않는다. 비밀번호 창의 버튼이 "1시간 열기", 위쪽 표시는 60:00 부터 줄어든다. 넣은 때부터 세고, "닫기"로 바로 닫을 수 있다.',
+        refs: ['REQ-F-764'],
+      },
+    ],
+  },
+  {
     version: '1.578',
     date: '2026-12-12',
+    commit: '079733f',
     changes: [
       {
         kind: 'added',

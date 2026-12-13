@@ -1,5 +1,5 @@
 // 관리자 권한 (REQ-F-764). A session on one of the person's Macs wants root (`:sudo`, or sudo run by Claude): the
-// Mac's admin password is asked here, on top of whatever is open, and kept on that Mac for 5 minutes. While it is
+// Mac's admin password is asked here, on top of whatever is open, and kept on that Mac for an hour. While it is
 // open a small bar says so, with a way to close it now.
 import { useEffect, useState } from 'react'
 import { errorText, post } from '../lib/api'
@@ -56,7 +56,7 @@ function SudoAsk({ host }: { host: Host }) {
     try {
       await post(`/api/hosts/${host.id}/sudo`, { password: pw })
       setPw('')
-      toast(`${host.name} 의 관리자 권한을 5분 열었어요`)
+      toast(`${host.name} 의 관리자 권한을 1시간 열었어요`)
     } catch (e) {
       setError(errorText(e))
     }
@@ -71,13 +71,13 @@ function SudoAsk({ host }: { host: Host }) {
         <div className="dialog-buttons">
           <Button onClick={cancel}>취소</Button>
           <Button tone="primary" busy={busy} disabled={!pw} onClick={submit}>
-            5분 열기
+            1시간 열기
           </Button>
         </div>
       }
     >
       <p className="muted" style={{ marginTop: 0 }}>
-        <b>{host.name}</b> 에서 관리자 권한(sudo)으로 실행하려고 해요. 그 맥의 로그인 비밀번호를 넣으면 5분 동안 다시 묻지 않아요. 비밀번호는 그 맥의 메모리에만 있다가 지워져요.
+        <b>{host.name}</b> 에서 관리자 권한(sudo)으로 실행하려고 해요. 그 맥의 로그인 비밀번호를 넣으면 1시간 동안 다시 묻지 않아요. 비밀번호는 그 맥의 메모리에만 있다가 지워져요.
       </p>
       <ul className="sudo-asks">
         {asks.map((a) => (
