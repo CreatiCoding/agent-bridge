@@ -26,8 +26,21 @@ export interface Release {
 
 export const CHANGES: Release[] = [
   {
+    version: '1.580',
+    date: '2026-12-13',
+    changes: [
+      {
+        kind: 'fixed',
+        scope: ['agent'],
+        text: '세션의 Claude 가 sudo 비밀번호를 대화로 달라고 하던 것: 시스템 프롬프트에 "그냥 sudo <명령> 을 쓰면 화면의 관리자 비밀번호 창이 묻는다"를 더하고, sudo -S·-n 이 실패하면 그 창을 쓰라는 안내를 남긴다.',
+        refs: ['REQ-F-764'],
+      },
+    ],
+  },
+  {
     version: '1.579',
     date: '2026-12-13',
+    commit: '1cbeae5',
     changes: [
       {
         kind: 'changed',

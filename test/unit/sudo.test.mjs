@@ -26,6 +26,20 @@ test('sudo 감싸기: -A 를 붙여 askpass 를 쓰고, -S·-n 은 그대로 넘
     assert.equal(run('-nS', 'true'), 'ASKPASS= ARGS=-nS true')
     assert.equal(run('--non-interactive', 'true'), 'ASKPASS= ARGS=--non-interactive true')
     assert.equal(run('--', '-S'), "ASKPASS=/tmp/it's askpass ARGS=-A -- -S")
+    // -S·-n that fail point at the page's password window (1.580): the model asked in the chat instead.
+    fs.writeFileSync(fake, '#!/bin/sh\necho "sudo: a password is required" >&2\nexit 1\n', { mode: 0o700 })
+    const failed = spawnSync(wrapper, ['-n', 'true'], { encoding: 'utf8', env: { PATH: process.env.PATH } })
+    assert.equal(failed.status, 1)
+    assert.match(failed.stderr, /a password is required\nclaude-bridge: .*Run plain sudo <command> instead/)
+    fs.writeFileSync(fake, '#!/bin/sh\nexit 3\n', { mode: 0o700 })
+    const other = spawnSync(wrapper, ['-S', 'true'], { encoding: 'utf8', env: { PATH: process.env.PATH } })
+    assert.equal(other.status, 3)
+    assert.equal(other.stderr, '')
+    // The session's system prompt sends the model to the window rather than the chat (AC-1870).
+    const src = fs.readFileSync(new URL('../../agent/agent.mjs', import.meta.url), 'utf8')
+    const prompt = src.match(/const BRIDGE_PROMPT = '((?:[^'\\]|\\.)*)'/)[1]
+    assert.match(prompt, /run plain `sudo <command>`/)
+    assert.match(prompt, /Never ask for the password in the chat/)
   } finally {
     fs.rmSync(dir, { recursive: true, force: true })
   }

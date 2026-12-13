@@ -669,20 +669,26 @@ export function sudoWrapper(askpass) {
 for a in "$@"; do
   case "$a" in
     --) break ;;
-    --stdin|--non-interactive) exec /usr/bin/sudo "$@" ;;
+    --stdin|--non-interactive) pass=1; break ;;
     --*) ;;
-    -*S*|-*n*) exec /usr/bin/sudo "$@" ;;
+    -*S*|-*n*) pass=1; break ;;
     -*) ;;
     *) break ;;
   esac
 done
+if [ -n "$pass" ]; then
+  /usr/bin/sudo "$@"
+  code=$?
+  [ "$code" = 1 ] && echo "claude-bridge: sudo -S / -n skip the password window on the bridge page. Run plain sudo <command> instead; the page asks the person for the password. Do not ask for it in the chat." >&2
+  exit "$code"
+fi
 SUDO_ASKPASS=${shq1(askpass)} exec /usr/bin/sudo -A "$@"
 `
 }
 /** sudo's helper: prints the password this Mac's agent hands out, or fails (nothing printed) when there is none. */
 export function askpassScript(header) {
   return `#!/bin/sh
-# claude-bridge: sudo's password, from this Mac's agent (it asks the person on the web; kept 5 minutes).
+# claude-bridge: sudo's password, from this Mac's agent (it asks the person on the web; kept 1 hour).
 [ -n "$CB_HOOK" ] || exit 1
 exec /usr/bin/curl -sf -m 130 -X POST -H @${shq1(header)} --data-binary "$1" "$(printf %s "$CB_HOOK" | sed 's|/hook?|/askpass?|')"
 `

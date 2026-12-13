@@ -1706,7 +1706,7 @@ function autoAllowAnswer(sid, ev) {
  * What a bridged session is told about where its answers are read. There is no channel to say it through, so it
  * goes in with the system prompt.
  */
-const BRIDGE_PROMPT = 'This session is also read and driven from a web page (claude-bridge), often on a phone. When you want the person to pick between a few short options, end your answer with a fenced block tagged `choices`, one option per line, at most 6; the page shows them as buttons. Do not use it for anything else. For work of three or more steps, keep the page\'s to-do panel current with the `mcp__bridge__todos` tool: the whole list each time, one item in_progress while you work on it, completed as soon as it is done.'
+const BRIDGE_PROMPT = 'This session is also read and driven from a web page (claude-bridge), often on a phone. When you want the person to pick between a few short options, end your answer with a fenced block tagged `choices`, one option per line, at most 6; the page shows them as buttons. Do not use it for anything else. For work of three or more steps, keep the page\'s to-do panel current with the `mcp__bridge__todos` tool: the whole list each time, one item in_progress while you work on it, completed as soon as it is done. When a command needs root, run plain `sudo <command>`: the page asks the person for the Mac\'s password in its own window and hands it to sudo. Never ask for the password in the chat, and do not use `sudo -S`, `sudo -n` or a check of sudo\'s cache, which skip that window.'
 
 // ---------- other runners (REQ-F-851, agent/runners.mjs, agent/codex.mjs) ----------
 
