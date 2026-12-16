@@ -35,12 +35,13 @@ import { ZEROPTY, zeroptyPaths, zeroptyInstalled, installZeropty, muxOf, pickMux
 import { CLAUDE, isClaude, can, pickRunner, runnerBrief } from './runners.mjs'
 import { ExposureRunner, EXPOSURE_FIRST_MS, EXPOSURE_EVERY_MS } from './exposure.mjs'
 import { Adapters, adapterInput } from './adapters.mjs'
+import { deskCli, deskInstalled, deskOn, deskPaths, deskServer } from './desk.mjs'
 import { CODEX, CODEX_ID_RE, codexArgs, codexAutoAnswer, codexAutoRisk, codexApprovalSig, parseCodexMode, codexModeStr, codexEffortOk, codexModelOk, codexModels, codexRunModel, codexBundle, importCodexBundle, previewIsAnswer, sessionsRoot, findRollout, findNewRollout, listRollouts, rolloutInfo, rolloutMeta, syncMirror, codexIdle, codexStatus, codexScreenBody, codexWritingPreview, CODEX_WRITING, CODEX_WRITING_MS, codexBoxHas, codexQuestion, codexOptionKind, trustDialog, CODEX_WORKING_RE, slashEchoes, slashOutput, codexPager, codexPicker, parseCodexLoginStatus, parseDeviceAuth, lastWords } from './codex.mjs'
 import { WORKING_RE, COMPACTING_RE, stuckState, inputBoxHas, detectEffort, detectPermissionMode, detectContext, transcriptTurnLooksOpen, transcriptQuietMs, TURN_STALE_MS, transcriptHasPrompt, normalizeMessage, mostlyEnglish, screenNote, mdMaxOf, sysDialogOpen } from './screen.mjs'
 
 const VERSION = '0.2.0'
 /** The files that make up the agent. The server hands out the same list (see /install.sh). */
-const AGENT_FILES = ['agent.mjs', 'dialog.mjs', 'preview.mjs', 'screen.mjs', 'plugins.mjs', 'skills.mjs', 'split.mjs', 'guard.mjs', 'accounts.mjs', 'voice.mjs', 'mcp.mjs', 'cache.mjs', 'scrub.mjs', 'store.mjs', 'stats.mjs', 'mux.mjs', 'keys.mjs', 'trust.mjs', 'localui.mjs', 'localbundle.mjs', 'localfull.mjs', 'runners.mjs', 'codex.mjs', 'exposure.mjs', 'adapters.mjs', 'translate.mjs', 'talk.mjs']
+const AGENT_FILES = ['agent.mjs', 'dialog.mjs', 'preview.mjs', 'screen.mjs', 'plugins.mjs', 'skills.mjs', 'split.mjs', 'guard.mjs', 'accounts.mjs', 'voice.mjs', 'mcp.mjs', 'cache.mjs', 'scrub.mjs', 'store.mjs', 'stats.mjs', 'mux.mjs', 'keys.mjs', 'trust.mjs', 'localui.mjs', 'localbundle.mjs', 'localfull.mjs', 'runners.mjs', 'codex.mjs', 'exposure.mjs', 'adapters.mjs', 'translate.mjs', 'talk.mjs', 'desk.mjs']
 const AGENT_DIR = path.dirname(fileURLToPath(import.meta.url))
 /** Fingerprint of those files, so the server can tell an agent that is behind the one it serves. */
 const BUILD = AGENT_FILES.reduce((h, f) => h.update(fs.readFileSync(path.join(AGENT_DIR, f))), crypto.createHash('sha1')).digest('hex').slice(0, 12)
@@ -129,7 +130,9 @@ const startCmd = words[0] === 'start'
 const trustCmd = words[0] === 'trust'
 /** `local …`: the local screen's link, on/off and its bundles, at this Mac's terminal only (REQ-F-843). */
 const localCmd = words[0] === 'local'
-if (words[0] && !trustCmd && !localCmd && !doctorOnly && !linkOnly && !startCmd && headlessLogin === null && !['install', 'uninstall', 'status'].includes(serviceCmd) && !['setup', 'remove', 'status'].includes(awakeCmd)) {
+/** `screen on|off|status`: a virtual screen for this machine's sessions, Linux (REQ-F-935). */
+const screenCmd = words[0] === 'screen'
+if (words[0] && !trustCmd && !localCmd && !screenCmd && !doctorOnly && !linkOnly && !startCmd && headlessLogin === null && !['install', 'uninstall', 'status'].includes(serviceCmd) && !['setup', 'remove', 'status'].includes(awakeCmd)) {
   console.error(`모르는 명령입니다: ${words.join(' ')}`)
   process.exit(1)
 }
@@ -245,6 +248,7 @@ if (trustCmd) {
   rl.close()
   process.exit(code)
 }
+if (screenCmd) process.exit(await deskCli(words.slice(1), { stateDir: STATE_DIR }))
 if (localCmd && fullArg) {
   // The build is checked here and again by the running agent before it runs it; the switch itself is the agent's.
   const lf = new LocalFull({ dir: path.join(STATE_DIR, 'localfull') })
@@ -2174,7 +2178,9 @@ async function launchNow(sid, s, claudeArgs) {
   const mcpFile = path.join(promptsDir, `${sid}.mcp.json`)
   // alwaysLoad: Claude Code waits for this server (at most its 5 s connect limit) before the first turn, and keeps
   // its todos tool in the prompt instead of behind tool search (mcp.mjs ALWAYS_LOADED). Older versions ignore the key.
-  writeJson(mcpFile, { mcpServers: { bridge: { type: 'stdio', alwaysLoad: true, command: process.execPath, args: [path.join(AGENT_DIR, 'mcp.mjs')], env: { CB_DELEGATE: `http://127.0.0.1:${config.port}/delegate?sid=${sid}`, CB_KEY_FILE: hookHeaderPath } } } })
+  // `screen` (REQ-F-935): this session's own virtual screen, on a Linux machine where it was turned on.
+  const desk = deskServer(STATE_DIR)
+  writeJson(mcpFile, { mcpServers: { bridge: { type: 'stdio', alwaysLoad: true, command: process.execPath, args: [path.join(AGENT_DIR, 'mcp.mjs')], env: { CB_DELEGATE: `http://127.0.0.1:${config.port}/delegate?sid=${sid}`, CB_KEY_FILE: hookHeaderPath } }, ...(desk ? { screen: desk } : {}) } })
   fs.chmodSync(mcpFile, 0o600)
   // The tools this process starts with: a session started before a tool was added does not have it until it is
   // reopened, and the page offers to reopen it (REQ-F-778, 할 일 정리).
@@ -8553,6 +8559,11 @@ async function features() {
   }
   const offChrome = [...sessions.values()].filter((x) => x.chrome === false).length
   add('chrome', 'Claude in Chrome', config.chrome === false ? 'off' : 'ok', config.chrome === false ? '꺼짐 (새 세션을 --chrome 없이 띄움)' : `새 세션을 --chrome 으로 띄움${offChrome ? ` · 이 세션만 끈 것 ${offChrome}개` : ''}`, config.chrome === false ? { fix: '에이전트를 --chrome 으로 한 번 띄우면 켜져요(agent.json 의 chrome)' } : {})
+  if (process.platform === 'linux') {
+    const desk = deskPaths(STATE_DIR)
+    const broken = deskOn(desk) && !deskInstalled(desk)
+    add('screen', '가상 화면 조작', !deskOn(desk) ? 'off' : broken ? 'warn' : 'ok', !deskOn(desk) ? '꺼짐' : broken ? '다시 설치해야 함' : '새 세션마다 자기 가상 화면을 씀 (OpenDive)', deskOn(desk) && !broken ? {} : { fix: `node ${SELF} screen on` })
+  }
   const list = [...sessions.values()]
   const alive = list.filter((x) => x.alive).length
   const deaf = list.filter((x) => x.alive && !x.hooks && !x.starting && Date.now() - (x.launchedAt ?? 0) > 120_000).length

@@ -26,8 +26,21 @@ export interface Release {
 
 export const CHANGES: Release[] = [
   {
+    version: '1.581',
+    date: '2026-12-16',
+    changes: [
+      {
+        kind: 'added',
+        scope: ['agent'],
+        text: '리눅스 세션의 가상 화면 조작: 기기 터미널에서 node ~/.claude-bridge/agent.mjs screen on 을 하면, 그 뒤 여는 세션의 Claude 가 데스크톱과 나뉜 자기 화면에서 프로그램을 열고 보고 누르고 친다(한글 포함). 기본은 꺼짐.',
+        refs: ['REQ-F-935'],
+      },
+    ],
+  },
+  {
     version: '1.580',
     date: '2026-12-13',
+    commit: '78c2145',
     changes: [
       {
         kind: 'fixed',
