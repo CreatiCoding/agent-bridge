@@ -26,8 +26,21 @@ export interface Release {
 
 export const CHANGES: Release[] = [
   {
+    version: '1.582',
+    date: '2026-12-16',
+    changes: [
+      {
+        kind: 'fixed',
+        scope: ['agent'],
+        text: '가상 화면에서 연 Chrome 이 세션이 끝난 뒤에도 남아 CPU 를 쓰던 것: 연 프로그램을 환경 변수가 아니라 세션 번호로 찾아 모두 끝낸다.',
+        refs: ['REQ-F-935'],
+      },
+    ],
+  },
+  {
     version: '1.581',
     date: '2026-12-16',
+    commit: '8387d8d',
     changes: [
       {
         kind: 'added',

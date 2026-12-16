@@ -52,32 +52,50 @@ class Cancelled(Exception):
     pass
 
 
-def sweep(tmp):
-    """End every process of the screen in tmp, however it was started, and remove the folder."""
-    mark, me = os.fsencode(tmp), os.getpid()
+def stat(pid):
+    """(state, parent, session, start) of a process; start tells it from a later one with its number."""
+    with open("/proc/%d/stat" % pid) as f:
+        v = f.read().rpartition(")")[2].split()
+    return v[0], int(v[1]), int(v[3]), v[19]
+
+
+def sweep(tmp, opened=()):
+    """End every process of the screen in tmp, however it was started, and remove the folder.
+
+    opened: (pid, start) of each program begun here, every one the leader of a session of its own. The folder's name
+    in the environment is not enough: Chrome writes over its own."""
+    mark, me, known = os.fsencode(tmp), os.getpid(), {}
 
     def left():
-        # Those that carry the folder's name, and all their children: Chrome's write over their environment.
-        found, children = set(), {}
+        now, children = {}, {}
         for pid in map(int, filter(str.isdigit, os.listdir("/proc"))):
             try:
-                with open("/proc/%d/stat" % pid) as f:
-                    state, parent = f.read().rpartition(")")[2].split()[:2]
-                if pid == me or state == "Z":
-                    continue
-                children.setdefault(int(parent), []).append(pid)
-                for part in ("cmdline", "environ"):
+                state, parent, session, start = stat(pid)
+            except (OSError, IndexError, ValueError):
+                continue
+            if pid != me and state != "Z":
+                now[pid] = (session, start)
+                children.setdefault(parent, []).append(pid)
+        # A session is ours while its leader is the one begun here, or gone: its number is not given again before
+        # the last of the session has ended.
+        ours = {pid for pid, start in opened if pid not in now or now[pid][1] == start}
+        found = {pid for pid, (session, start) in now.items() if session in ours or known.get(pid) == start}
+        for pid in now.keys() - found:
+            for part in ("cmdline", "environ"):
+                try:
                     with open("/proc/%d/%s" % (pid, part), "rb") as f:
                         if mark in f.read():
                             found.add(pid)
                             break
-            except OSError:
-                pass
+                except OSError:
+                    pass
         todo = list(found)
         while todo:
             new = [c for c in children.get(todo.pop(), []) if c not in found]
             found.update(new)
             todo += new
+        # Remembered: once a parent has ended, nothing else may tell whose a child was.
+        known.update((pid, now[pid][1]) for pid in found)
         return found
 
     for sig, tries in ((signal.SIGTERM, 20), (signal.SIGKILL, 20)):
@@ -127,14 +145,23 @@ class Screen:
             self.close()
             raise
 
+    def tell(self, line):
+        self.keeper.stdin.write(line + b"\n")
+        self.keeper.stdin.flush()
+
+    def spawn(self, argv, **more):
+        """Start a program in a session of its own, and let the keeper know it."""
+        p = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True, **more)
+        self.tell(b"%d %s" % (p.pid, stat(p.pid)[3].encode()))
+        return p
+
     def begin(self):
         self.tmp = tempfile.mkdtemp(prefix="cb-screen-")
         # It waits for this process to end, by SIGKILL too, and then sweeps. The folder's name comes through the
         # pipe: on its command line the sweep would find the keeper itself.
         self.keeper = subprocess.Popen([sys.executable, "-I", os.path.abspath(__file__), "--keep"], stdin=subprocess.PIPE,
                                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
-        self.keeper.stdin.write(os.fsencode(self.tmp) + b"\n")
-        self.keeper.stdin.flush()
+        self.tell(os.fsencode(self.tmp))
         # A number well above those a desktop takes (Xvfb left to choose takes :0). One in use ends Xvfb at once.
         for _ in range(20):
             number = str(100 + secrets.randbelow(900))
@@ -164,8 +191,7 @@ class Screen:
             f.write("<busconfig><type>session</type><listen>unix:path=" + bus + "</listen><auth>EXTERNAL</auth><servicedir>" + services + "</servicedir>"
                     '<policy context="default"><allow send_destination="*" eavesdrop="true"/><allow eavesdrop="true"/><allow own="*"/></policy></busconfig>')
         try:
-            subprocess.Popen(["dbus-daemon", "--config-file=" + conf, "--nofork", "--nopidfile"],
-                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+            self.spawn(["dbus-daemon", "--config-file=" + conf, "--nofork", "--nopidfile"])
             for _ in range(20):
                 if os.path.exists(bus):
                     break
@@ -186,9 +212,7 @@ class Screen:
         with open(os.open(auth, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "wb") as f:
             f.write(struct.pack(">H", 256) + b"".join(map(field, (socket.gethostname().encode(), number.encode(), b"MIT-MAGIC-COOKIE-1", secrets.token_bytes(16)))))
         r, w = os.pipe()
-        p = subprocess.Popen(["Xvfb", ":" + number, "-displayfd", str(w), "-screen", "0", "1280x800x24", "-nolisten", "tcp", "-auth", auth],
-                             pass_fds=(w,), start_new_session=True,
-                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        p = self.spawn(["Xvfb", ":" + number, "-displayfd", str(w), "-screen", "0", "1280x800x24", "-nolisten", "tcp", "-auth", auth], pass_fds=(w,))
         os.close(w)
         with os.fdopen(r) as f:
             up = f.readline().strip() == number  # empty when Xvfb ended instead
@@ -222,7 +246,7 @@ class Screen:
                          "--password-store=basic",  # not the person's keyring
                          "--ozone-platform=x11", "--window-position=0,0", "--window-size=1280,800"]
         try:
-            p = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+            p = self.spawn(argv)
         except OSError as e:
             raise Refused("could not start " + argv[0] + ": " + (e.strerror or str(e)))
         self.pause(3)
@@ -405,9 +429,9 @@ def main():
 if __name__ == "__main__":
     if sys.argv[1:] == ["--keep"]:
         folder = os.fsdecode(sys.stdin.buffer.readline().rstrip(b"\n"))
-        sys.stdin.buffer.read()
+        opened = [(int(pid), start) for pid, start in (line.decode().split() for line in sys.stdin.buffer if line.endswith(b"\n"))]
         if os.path.basename(folder).startswith("cb-screen-"):
-            sweep(folder)
+            sweep(folder, opened)
     else:
         sys.path.append(sys.argv[1])  # OpenDive, not through PYTHONPATH: what is opened would inherit it
         main()

@@ -174,8 +174,11 @@ test('실제 화면: 어댑터가 SIGKILL 로 죽어도 연 것과 임시 폴더
   await a.call(3, 'open', { command: ['bash', '-c', 'google-chrome --no-first-run about:blank'] })
   // Neither on the screen nor in the program's own process group.
   await a.call(2, 'open', { command: ['sh', '-c', `setsid sleep 7${process.pid} & sleep 60`] })
+  // As Chrome does, these carry nothing of the folder's name; the last is a child whose parent ends first.
+  await a.call(4, 'open', { command: ['env', '-i', 'sleep', `7${process.pid}`] })
+  await a.call(5, 'open', { command: ['env', '-i', 'sh', '-c', `setsid sleep 7${process.pid} & sleep 60`] })
   const left = () => spawnSync('pgrep', ['-af', `${a.d}/cb-screen-|sleep 7${process.pid}`], { encoding: 'utf8' }).stdout
-  assert.match(left(), /sleep 7/)
+  assert.equal(left().match(/^\d+ sleep 7/gm)?.length, 3)
   a.child.kill('SIGKILL')
   for (let i = 0; i < 80 && (left() || fs.readdirSync(a.d).some((f) => f.startsWith('cb-screen-'))); i++) await sleep(100)
   assert.equal(left(), '')
