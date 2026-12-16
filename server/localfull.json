@@ -1,11 +1,11 @@
 {
-  "src": "cd40e4fd93a2c08c16bce14e64809d1363aa58400165fbcd9f5540184d53c270",
+  "src": "387ce27bb671bfadb69d288a43e013225b3f62694a55725591d7db6b93468050",
   "darwin-arm64": {
-    "doc": "{\"name\":\"localfull-darwin-arm64\",\"version\":\"f741b7262f6f\",\"seq\":1797397102,\"api\":1,\"integrity\":\"sha256:90G3Ji9vFvKZwVo58x/yIrwmAgi7MELs93nzeHxB+Ck=\",\"size\":12825506}",
-    "sig": "/+fmSUZm3aV4JrsHEHaPK/RyfX7lkWLCVmaqg7jteEWOs1UrgaS/nOFI2vr8zkn1Unu+Fvrwhu5g8kBjq0ETCQ=="
+    "doc": "{\"name\":\"localfull-darwin-arm64\",\"version\":\"b4025ff71508\",\"seq\":1797419556,\"api\":1,\"integrity\":\"sha256:tAJf9xUIq9NX/zZARAtavPcho2rR6uD/3uzo37N2BqQ=\",\"size\":12825506}",
+    "sig": "0btcRo7sunwQ2jEkFd1rDPfWpyqY4s6C9OUM1btRPPfmKV51lnAoaLgw5uwHzXRhR8wOaJVt9whT4n39BLqUAg=="
   },
   "darwin-amd64": {
-    "doc": "{\"name\":\"localfull-darwin-amd64\",\"version\":\"bc4129d7f462\",\"seq\":1797397102,\"api\":1,\"integrity\":\"sha256:vEEp1/RibexTtAcsmR1sv4oLnynaHBT4YXIvDqJNEO0=\",\"size\":13709488}",
-    "sig": "ixzHMA5+jicE62sSeKZounnjTENeOCirJfL2avC5HOJnWpJKNs45CnwLpE72VPMSzwwKHGuPPEna2CdSaEkPCQ=="
+    "doc": "{\"name\":\"localfull-darwin-amd64\",\"version\":\"4a4c158c7b05\",\"seq\":1797419556,\"api\":1,\"integrity\":\"sha256:SkwVjHsF2XWbE0rLZP7+7Wy6KkVGTs2RLNaTkwOwUYw=\",\"size\":13709488}",
+    "sig": "CRz2bwgqymhAM7IPczda14IXcrqD5cPzGQdYUlrct59MCQG+1zJymAnhuiZ3DzT+Tx89bHcZxYH45Wfc9IoLBA=="
   }
 }
