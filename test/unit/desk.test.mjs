@@ -11,7 +11,12 @@ import { bridgeSelfCall, riskyCall } from '../../agent/guard.mjs'
 
 const tmp = (t) => {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'cb-desk-'))
-  t.after(() => fs.rmSync(d, { recursive: true, force: true }))
+  // Runs before the hooks that end what still writes here: a throw would keep those from running.
+  t.after(() => {
+    try {
+      fs.rmSync(d, { recursive: true, force: true })
+    } catch {}
+  })
   return d
 }
 
@@ -23,10 +28,12 @@ test('꺼져 있거나 설치가 덜 됐거나 리눅스가 아니면 세션에 
   fs.writeFileSync(p.python, '')
   fs.writeFileSync(p.on, '')
   assert.equal(deskServer(d, 'linux'), null, 'done 이 없으면 설치가 끝나지 않은 것')
-  fs.writeFileSync(p.done, '')
+  fs.writeFileSync(p.done, '/usr/bin/python3.0')
+  assert.equal(deskServer(d, 'linux'), null, '다른 Python 으로 설치한 것은 다시 설치한다')
+  fs.writeFileSync(p.done, fs.realpathSync(p.python))
   assert.equal(deskServer(d, 'darwin'), null)
   const s = deskServer(d, 'linux')
-  assert.deepEqual([s.command, s.args], [p.python, [p.adapter]])
+  assert.deepEqual([s.command, s.args], [p.python, ['-s', p.adapter, p.src]])
   assert.equal(fs.readFileSync(p.adapter, 'utf8'), ADAPTER)
   fs.writeFileSync(p.adapter, 'changed')
   deskServer(d, 'linux')
@@ -52,16 +59,25 @@ test('받는 것은 모두 판과 해시로 고정', () => {
 
 test('가상 화면에서 실행하거나 치는 글은 셸 명령처럼 본다 (AC-1873)', () => {
   const at = { cwd: '/home/u/p', home: '/home/u' }
-  const open = (...command) => ({ name: 'mcp__screen__open', input: { command } })
-  const type = (...texts) => ({ name: 'mcp__screen__act', input: { actions: texts.map((text) => ({ kind: 'type', text })) } })
+  const open = (...command) => ({ name: 'mcp__bridge_screen__open', input: { command } })
+  const type = (...texts) => ({ name: 'mcp__bridge_screen__act', input: { actions: texts.map((text) => ({ kind: 'type', text })) } })
   assert.ok(riskyCall(open('bash', '-c', 'sudo id'), at))
   assert.ok(riskyCall(type('git push -f\n'), at))
   assert.ok(riskyCall(type('cat ~/.s', 'sh/id_ed25519\n'), at), '나눠 친 것도 이어서 본다')
   assert.ok(bridgeSelfCall(type('node agent.mjs trust on\n')))
+  const act = (...actions) => ({ name: 'mcp__bridge_screen__act', input: { actions: actions.map(([kind, v]) => ({ kind, [kind === 'key' ? 'key' : 'text']: v })) } })
+  assert.ok(riskyCall(act(['type', 'ls'], ['key', 'enter'], ['type', 'sudo id']), at))
+  assert.ok(riskyCall(act(['type', 'ls'], ['click'], ['type', 'sudo id']), at))
+  assert.ok(riskyCall(act(['type', 'su'], ['click', 'X'], ['type', 'do id']), at))
+  assert.ok(riskyCall(act(['type', 'sux'], ['key', 'backspace'], ['key', 'd'], ['type', 'o id']), at))
+  assert.ok(bridgeSelfCall(act(['type', 'node agent.mjs'], ['key', 'space'], ['type', 'trust on\n'])))
+  assert.ok(bridgeSelfCall({ name: 'Bash', input: { command: 'touch ~/.claude-bridge/desk/on' } }))
+  assert.equal(riskyCall(act(['click'], ['type', '홍길동'], ['key', 'tab'], ['type', 'a@b.c'], ['key', 'enter']), at), null)
+  assert.ok(riskyCall({ name: 'mcp__screen__open', input: { path: '/home/u/.ssh/id_rsa' } }, at), '이름이 비슷한 남의 서버는 전처럼')
   assert.equal(riskyCall(open('google-chrome', 'http://localhost:3000'), at), null)
   assert.equal(riskyCall(type('안녕하세요'), at), null)
-  assert.equal(riskyCall({ name: 'mcp__screen__act', input: { actions: [{ kind: 'click', x: 1, y: 1 }] } }, at), null)
-  assert.equal(riskyCall({ name: 'mcp__screen__screenshot', input: {} }, at), null)
+  assert.equal(riskyCall({ name: 'mcp__bridge_screen__act', input: { actions: [{ kind: 'click', x: 1, y: 1 }] } }, at), null)
+  assert.equal(riskyCall({ name: 'mcp__bridge_screen__screenshot', input: {} }, at), null)
 })
 
 // The real thing: needs an installed desk (CB_DESK_STATE=<state folder>, e.g. ~/.claude-bridge) and Chrome.
@@ -73,7 +89,7 @@ test('실제 화면: 한글·영문 입력, 거절, 끝날 때 정리 (AC-1874)'
   const p = deskPaths(real)
   const file = path.join(d, 'adapter.py')
   fs.writeFileSync(file, ADAPTER)
-  const child = spawn(p.python, [file], { env: { ...process.env, PYTHONPATH: p.src, TMPDIR: d }, stdio: ['pipe', 'pipe', 'inherit'] })
+  const child = spawn(p.python, ['-s', file, p.src], { env: { ...process.env, TMPDIR: d }, stdio: ['pipe', 'pipe', 'inherit'] })
   t.after(() => child.kill('SIGKILL'))
   const lines = readline.createInterface({ input: child.stdout })[Symbol.asyncIterator]()
   let id = 0
@@ -90,7 +106,7 @@ test('실제 화면: 한글·영문 입력, 거절, 끝날 때 정리 (AC-1874)'
   assert.equal(done.content[1].mimeType, 'image/jpeg')
   if (process.env.CB_DESK_SHOT) fs.writeFileSync(process.env.CB_DESK_SHOT, Buffer.from(done.content[1].data, 'base64'))
   // Nothing of a call with a refused action is done, and it says so.
-  for (const bad of [{ kind: 'type', text: 'rm -rf /' }, { kind: 'key', key: 'nokey' }, { kind: 'click', x: 2000, y: 1 }, { kind: 'click' }]) {
+  for (const bad of [{ kind: 'type', text: 'rm -rf /' }, { kind: 'key', key: 'nokey' }, { kind: 'click', x: 2000, y: 1 }, { kind: 'click' }, { kind: 'wait', ms: '500' }, { kind: 'scroll', amount: 1.5 }]) {
     const r = await call('act', { actions: [{ kind: 'type', text: 'X' }, bad] })
     assert.equal(r.isError, true, JSON.stringify(bad))
   }
@@ -131,16 +147,58 @@ except adapter.Refused as e: print(e)
   assert.match(r.stdout, /^stopped after \d+ of 200 characters: another window/, r.stdout + r.stderr)
 })
 
-test('실제 화면: 어댑터가 강제로 죽어도 화면과 그 위의 프로그램이 남지 않는다 (AC-1874)', { skip: !real && 'CB_DESK_STATE 가 없음', timeout: 30_000 }, async (t) => {
+/** An adapter of its own, and what it answers by id. */
+function adapter(t, env = {}) {
   const d = tmp(t)
   const p = deskPaths(real)
   const file = path.join(d, 'adapter.py')
   fs.writeFileSync(file, ADAPTER)
-  const child = spawn(p.python, [file], { env: { ...process.env, PYTHONPATH: p.src, TMPDIR: d }, stdio: ['pipe', 'pipe', 'inherit'] })
-  child.stdin.write(`${JSON.stringify({ id: 1, method: 'tools/call', params: { name: 'open', arguments: { command: ['google-chrome', 'about:blank'] } } })}\n`)
-  await new Promise((r) => child.stdout.once('data', r))
-  assert.equal(spawnSync('pgrep', ['-f', `${d}/cb-screen-`]).status, 0)
-  child.kill('SIGKILL')
-  for (let i = 0; i < 50 && spawnSync('pgrep', ['-f', `${d}/cb-screen-`]).status === 0; i++) await new Promise((r) => setTimeout(r, 100))
-  assert.equal(spawnSync('pgrep', ['-af', `${d}/cb-screen-`], { encoding: 'utf8' }).stdout, '')
+  const child = spawn(p.python, ['-s', file, p.src], { env: { ...process.env, TMPDIR: d, ...env }, stdio: ['pipe', 'pipe', 'inherit'] })
+  t.after(() => child.kill('SIGKILL'))
+  const got = new Map()
+  readline.createInterface({ input: child.stdout }).on('line', (l) => got.set(JSON.parse(l).id, JSON.parse(l)))
+  const send = (m) => child.stdin.write(`${JSON.stringify(m)}\n`)
+  const answer = async (id, ms = 20_000) => {
+    for (const end = Date.now() + ms; Date.now() < end && !got.has(id); ) await sleep(50)
+    return got.get(id)
+  }
+  return { d, child, got, send, answer, call: (id, name, args) => (send({ id, method: 'tools/call', params: { name, arguments: args } }), answer(id)) }
+}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+const skip = !real && 'CB_DESK_STATE 가 없음'
+
+test('실제 화면: 어댑터가 SIGKILL 로 죽어도 연 것과 임시 폴더가 남지 않는다 (AC-1874)', { skip, timeout: 60_000 }, async (t) => {
+  const a = adapter(t)
+  await a.call(1, 'open', { command: ['google-chrome', 'about:blank'] })
+  // Through a shell its profile is found by CHROME_CONFIG_HOME alone, and is not on its command line.
+  await a.call(3, 'open', { command: ['bash', '-c', 'google-chrome --no-first-run about:blank'] })
+  // Neither on the screen nor in the program's own process group.
+  await a.call(2, 'open', { command: ['sh', '-c', `setsid sleep 7${process.pid} & sleep 60`] })
+  const left = () => spawnSync('pgrep', ['-af', `${a.d}/cb-screen-|sleep 7${process.pid}`], { encoding: 'utf8' }).stdout
+  assert.match(left(), /sleep 7/)
+  a.child.kill('SIGKILL')
+  for (let i = 0; i < 80 && (left() || fs.readdirSync(a.d).some((f) => f.startsWith('cb-screen-'))); i++) await sleep(100)
+  assert.equal(left(), '')
+  await sleep(1000)
+  assert.deepEqual(fs.readdirSync(a.d).filter((f) => f.startsWith('cb-screen-')), [], '다시 생기지도 않는다')
+})
+
+test('실제 화면: 연 프로그램은 사람의 버스·런타임 폴더·Chrome 프로필을 모르고, 어댑터의 Python 설정도 물려받지 않는다 (AC-1875)', { skip, timeout: 30_000 }, async (t) => {
+  const a = adapter(t, { DBUS_SESSION_BUS_ADDRESS: 'unix:path=/person/bus', XDG_RUNTIME_DIR: '/person/run', WAYLAND_DISPLAY: 'wayland-0' })
+  await a.call(1, 'open', { command: ['sh', '-c', `env > ${a.d}/env`] })
+  const env = fs.readFileSync(path.join(a.d, 'env'), 'utf8')
+  assert.doesNotMatch(env, /\/person\/|^WAYLAND_DISPLAY=|^PYTHONNOUSERSITE=|opendive/m)
+  for (const k of ['DBUS_SESSION_BUS_ADDRESS', 'XDG_RUNTIME_DIR', 'CHROME_CONFIG_HOME']) assert.match(env, new RegExp(`^${k}=.*/cb-screen-`, 'm'))
+})
+
+test('실제 화면: 도중에 취소하면 남은 동작을 하지 않고, 그동안에도 ping 에 답한다 (AC-1876)', { skip, timeout: 30_000 }, async (t) => {
+  const a = adapter(t)
+  await a.call(1, 'screenshot', {})
+  a.send({ id: 2, method: 'tools/call', params: { name: 'act', arguments: { actions: [{ kind: 'wait', ms: 9000 }, { kind: 'wait', ms: 9000 }] } } })
+  a.send({ id: 3, method: 'ping' })
+  assert.ok(await a.answer(3, 1000))
+  a.send({ method: 'notifications/cancelled', params: { requestId: 2 } })
+  a.send({ id: 4, method: 'tools/call', params: { name: 'screenshot', arguments: {} } })
+  assert.ok(await a.answer(4, 2000), '다음 호출이 바로 된다')
+  assert.equal(a.got.has(2), false)
 })

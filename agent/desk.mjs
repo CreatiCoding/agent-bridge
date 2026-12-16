@@ -1,4 +1,4 @@
-// 가상 화면 조작 (REQ-F-935): a Linux session's own screen, which Claude sees and drives through the `screen` MCP
+// 가상 화면 조작 (REQ-F-935): a Linux session's own screen, which Claude sees and drives through the `bridge_screen` MCP
 // server. The hands are OpenDive (github.com/okyssta/opendive, MIT), kept as upstream wrote it at a fixed commit; the
 // adapter below works around what does not work there on Linux. The screen is an Xvfb of its own, so the person's
 // desktop is neither seen nor touched. Off until `agent.mjs screen on` is run at the machine's terminal.
@@ -33,7 +33,7 @@ python3-xlib==0.15 --hash=sha256:dc4245f3ae4aa5949c1d112ee4723901ade37a96721ba96
  * is signed and updated with the agent.
  */
 export const ADAPTER = String.raw`"""claude-bridge: OpenDive's hands on a virtual screen of this session's own (REQ-F-935)."""
-import atexit, base64, ctypes, io, json, os, secrets, shutil, signal, socket, struct, subprocess, sys, tempfile, time, types
+import atexit, base64, io, json, os, queue, secrets, shutil, signal, socket, struct, subprocess, sys, tempfile, threading, time, types
 
 KINDS = ("click", "double_click", "drag", "type", "key", "scroll", "move", "wait")
 FIELDS = ("kind", "x", "y", "x2", "y2", "text", "key", "ms", "amount")
@@ -48,18 +48,93 @@ class Refused(Exception):
     pass
 
 
+class Cancelled(Exception):
+    pass
+
+
+def sweep(tmp):
+    """End every process of the screen in tmp, however it was started, and remove the folder."""
+    mark, me = os.fsencode(tmp), os.getpid()
+
+    def left():
+        # Those that carry the folder's name, and all their children: Chrome's write over their environment.
+        found, children = set(), {}
+        for pid in map(int, filter(str.isdigit, os.listdir("/proc"))):
+            try:
+                with open("/proc/%d/stat" % pid) as f:
+                    state, parent = f.read().rpartition(")")[2].split()[:2]
+                if pid == me or state == "Z":
+                    continue
+                children.setdefault(int(parent), []).append(pid)
+                for part in ("cmdline", "environ"):
+                    with open("/proc/%d/%s" % (pid, part), "rb") as f:
+                        if mark in f.read():
+                            found.add(pid)
+                            break
+            except OSError:
+                pass
+        todo = list(found)
+        while todo:
+            new = [c for c in children.get(todo.pop(), []) if c not in found]
+            found.update(new)
+            todo += new
+        return found
+
+    for sig, tries in ((signal.SIGTERM, 20), (signal.SIGKILL, 20)):
+        for pid in left():
+            try:
+                os.kill(pid, sig)
+            except OSError:
+                pass
+        while tries and left():
+            time.sleep(0.1)
+            tries -= 1
+    # One on its way out may make its folder again.
+    for _ in range(10):
+        shutil.rmtree(tmp, ignore_errors=True)
+        time.sleep(0.2)
+        if not os.path.exists(tmp):
+            break
+
+
 class Screen:
     """Xvfb, what was opened on it, and OpenDive's hands. Made at the first call that needs it."""
 
     def __init__(self):
-        self.tmp = tempfile.mkdtemp(prefix="cb-screen-")
-        self.procs = []
-        self.hands = None
+        self.hands = self.keeper = self.tmp = None
+        self.stop = lambda: False
         atexit.register(self.close)
+
+    def check(self):
+        if self.stop():
+            raise Cancelled()
+
+    def pause(self, seconds):
+        end = time.monotonic() + seconds
+        while True:
+            self.check()
+            left = end - time.monotonic()
+            if left <= 0:
+                return
+            time.sleep(min(left, 0.1))
 
     def start(self):
         if self.hands:
             return
+        try:
+            self.begin()
+        except BaseException:
+            self.close()
+            raise
+
+    def begin(self):
+        self.tmp = tempfile.mkdtemp(prefix="cb-screen-")
+        # It waits for this process to end, by SIGKILL too, and then sweeps. The folder's name comes through the
+        # pipe: on its command line the sweep would find the keeper itself.
+        self.keeper = subprocess.Popen([sys.executable, "-I", os.path.abspath(__file__), "--keep"], stdin=subprocess.PIPE,
+                                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        self.keeper.stdin.write(os.fsencode(self.tmp) + b"\n")
+        self.keeper.stdin.flush()
         # A number well above those a desktop takes (Xvfb left to choose takes :0). One in use ends Xvfb at once.
         for _ in range(20):
             number = str(100 + secrets.randbelow(900))
@@ -67,8 +142,36 @@ class Screen:
                 break
         else:
             raise Refused("Xvfb did not start")
-        os.environ.update(DISPLAY=":" + number, XAUTHORITY=os.path.join(self.tmp, "xauth"), GDK_BACKEND="x11", QT_QPA_PLATFORM="xcb", XDG_SESSION_TYPE="x11")
-        os.environ.pop("WAYLAND_DISPLAY", None)
+        # What leads to the person's desktop is replaced: over their session bus or runtime folder a program
+        # already running there (an editor, the terminal's server) would open the window on their screen.
+        run, bus = os.path.join(self.tmp, "run"), os.path.join(self.tmp, "run", "bus")
+        os.mkdir(run, 0o700)
+        for k in ("WAYLAND_DISPLAY", "WAYLAND_SOCKET", "DESKTOP_STARTUP_ID", "XDG_ACTIVATION_TOKEN", "SESSION_MANAGER", "AT_SPI_BUS_ADDRESS"):
+            os.environ.pop(k, None)
+        os.environ.update(DISPLAY=":" + number, XAUTHORITY=os.path.join(self.tmp, "xauth"), GDK_BACKEND="x11", QT_QPA_PLATFORM="xcb",
+                          XDG_SESSION_TYPE="x11", XDG_RUNTIME_DIR=run, DBUS_SESSION_BUS_ADDRESS="unix:path=" + bus,
+                          CHROME_CONFIG_HOME=os.path.join(self.tmp, "config"), MOZ_NO_REMOTE="1", CB_SCREEN=self.tmp)
+        # A bus that starts no service by itself: the usual one would start the person's keyring, which asks to be
+        # unlocked on this screen. Only GNOME's terminal is let through, since it has no window without its server.
+        services = os.path.join(self.tmp, "services")
+        os.mkdir(services)
+        terminal = "/usr/share/dbus-1/services/org.gnome.Terminal.service"
+        if os.path.exists(terminal):
+            with open(terminal) as f, open(os.path.join(services, os.path.basename(terminal)), "w") as to:
+                to.writelines(l for l in f if not l.startswith("SystemdService"))
+        conf = os.path.join(self.tmp, "bus.conf")
+        with open(conf, "w") as f:
+            f.write("<busconfig><type>session</type><listen>unix:path=" + bus + "</listen><auth>EXTERNAL</auth><servicedir>" + services + "</servicedir>"
+                    '<policy context="default"><allow send_destination="*" eavesdrop="true"/><allow eavesdrop="true"/><allow own="*"/></policy></busconfig>')
+        try:
+            subprocess.Popen(["dbus-daemon", "--config-file=" + conf, "--nofork", "--nopidfile"],
+                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+            for _ in range(20):
+                if os.path.exists(bus):
+                    break
+                time.sleep(0.05)
+        except OSError:
+            pass  # without one the programs find no bus, never the person's
         # pyautogui imports mouseinfo, which ends the process when tkinter is missing. Nothing here uses it.
         sys.modules["mouseinfo"] = types.ModuleType("mouseinfo")
         from opendive.desktop import PyAutoGuiDesktop
@@ -82,38 +185,23 @@ class Screen:
         field = lambda b: struct.pack(">H", len(b)) + b
         with open(os.open(auth, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "wb") as f:
             f.write(struct.pack(">H", 256) + b"".join(map(field, (socket.gethostname().encode(), number.encode(), b"MIT-MAGIC-COOKIE-1", secrets.token_bytes(16)))))
-        libc = ctypes.CDLL(None)
         r, w = os.pipe()
-        # PR_SET_PDEATHSIG: the screen ends with this process even when it is killed, and what is open on it then ends too.
         p = subprocess.Popen(["Xvfb", ":" + number, "-displayfd", str(w), "-screen", "0", "1280x800x24", "-nolisten", "tcp", "-auth", auth],
-                             pass_fds=(w,), preexec_fn=lambda: libc.prctl(1, signal.SIGTERM), start_new_session=True,
+                             pass_fds=(w,), start_new_session=True,
                              stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         os.close(w)
         with os.fdopen(r) as f:
             up = f.readline().strip() == number  # empty when Xvfb ended instead
-        if up:
-            self.procs.append(p)
-        else:
+        if not up:
             p.kill()
             p.wait()
         return up
 
     def close(self):
-        for p in reversed(self.procs):
-            try:
-                os.killpg(p.pid, signal.SIGTERM)
-            except (ProcessLookupError, PermissionError):
-                pass
-        for p in self.procs:
-            try:
-                p.wait(2)
-            except subprocess.TimeoutExpired:
-                try:
-                    os.killpg(p.pid, signal.SIGKILL)
-                except ProcessLookupError:
-                    pass
-        self.procs = []
-        shutil.rmtree(self.tmp, ignore_errors=True)
+        keeper, self.keeper, self.hands = self.keeper, None, None
+        if keeper:
+            keeper.stdin.close()
+            keeper.wait()
 
     def picture(self):
         # Not OpenDive's own: pyscreeze asks for gnome-screenshot with Pillow 13.
@@ -131,15 +219,15 @@ class Screen:
             argv[1:1] = ["--user-data-dir=" + os.path.join(self.tmp, "chrome"), "--no-first-run", "--no-default-browser-check",
                          # Its "Can't update Chrome" window takes the keyboard in the middle of typing.
                          "--simulate-outdated-no-au=Tue, 31 Dec 2099 23:59:59 GMT",
+                         "--password-store=basic",  # not the person's keyring
                          "--ozone-platform=x11", "--window-position=0,0", "--window-size=1280,800"]
         try:
             p = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
         except OSError as e:
             raise Refused("could not start " + argv[0] + ": " + (e.strerror or str(e)))
-        self.procs.append(p)
-        time.sleep(3)
+        self.pause(3)
         code = p.poll()
-        return "started " + argv[0] if code is None else argv[0] + " ended at once with code " + str(code)
+        return "started " + argv[0] if code is None else argv[0] + " ended with code " + str(code) + (": it may have handed its window to another process, see the picture" if code == 0 else "")
 
     def type(self, text):
         """Any character, through a spare key. OpenDive's own typing leaves out, without a word, what the keyboard lacks (Korean)."""
@@ -169,6 +257,7 @@ class Screen:
                 d.sync()
                 time.sleep(0.2)
                 for ch in text[n:end]:
+                    self.check()
                     # A window that opens by itself takes the keyboard, and the rest would go into it.
                     if held() != first:
                         raise Refused("stopped after " + str(n) + " of " + str(len(text)) + " characters: another window took the keyboard. Take a screenshot before going on")
@@ -198,6 +287,12 @@ def checked(raw):
     for k in ("x", "y", "x2", "y2"):
         if raw.get(k) is not None and not (isinstance(raw[k], (int, float)) and 0 <= raw[k] <= 1000):
             raise Refused(k + " must be 0 to 1000")
+    for k in ("text", "key"):
+        if raw.get(k) is not None and not isinstance(raw[k], str):
+            raise Refused(k + " must be a string")
+    for k, low, high in (("ms", 0, 10000), ("amount", -100, 100)):
+        if raw.get(k) is not None and not (type(raw[k]) is int and low <= raw[k] <= high):
+            raise Refused(k + " must be a whole number from " + str(low) + " to " + str(high))
     if len(raw.get("text") or "") > MAX_TEXT:
         raise Refused("text is longer than " + str(MAX_TEXT) + " characters")
     a = Action(**{k: raw[k] for k in FIELDS if raw.get(k) is not None})
@@ -217,14 +312,18 @@ def act(screen, raws):
         raise Refused("actions must be a list of 1 to " + str(MAX_ACTIONS))
     todo = [checked(r) for r in raws]
     for a in todo:
+        screen.check()
         if a.kind == "type":
             screen.type(a.text)
+            continue
+        if a.kind == "wait":
+            screen.pause(a.ms / 1000)
             continue
         if a.kind == "scroll" and a.x is not None and a.y is not None:
             from opendive.actions import Action
             screen.hands.execute(Action("move", x=a.x, y=a.y))  # OpenDive scrolls wherever the pointer is
         screen.hands.execute(a)
-    time.sleep(0.5)
+    screen.pause(0.5)
     return "done: " + ", ".join(a.kind for a in todo)
 
 
@@ -256,34 +355,62 @@ def main():
     out, sys.stdout = sys.stdout, sys.stderr
     for s in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
         signal.signal(s, lambda *_: sys.exit(0))
-    screen = Screen()
-    for line in sys.stdin:
-        try:
-            m = json.loads(line)
-        except ValueError:
-            continue
-        if not isinstance(m, dict) or m.get("id") is None:
-            continue
-        method, p, reply = m.get("method"), m.get("params") or {}, {}
-        if method == "initialize":
-            reply["result"] = {"protocolVersion": p.get("protocolVersion") or "2024-11-05", "capabilities": {"tools": {}}, "serverInfo": {"name": "screen", "version": "1"}}
-        elif method == "ping":
-            reply["result"] = {}
-        elif method == "tools/list":
-            reply["result"] = {"tools": TOOLS}
-        elif method == "tools/call":
+    lock, todo, cancelled, ended = threading.Lock(), queue.Queue(), set(), threading.Event()
+
+    def send(id, **reply):
+        with lock:
+            out.write(json.dumps({"jsonrpc": "2.0", "id": id, **reply}) + "\n")
+            out.flush()
+
+    # Read apart from the work, so a cancel is seen, and a ping answered, in the middle of a call.
+    def read():
+        for line in sys.stdin:
             try:
-                reply["result"] = {"content": call(screen, p.get("name"), p.get("arguments") or {})}
-            except Exception as e:
-                reply["result"] = {"content": [{"type": "text", "text": str(e) or type(e).__name__}], "isError": True}
-        else:
-            reply["error"] = {"code": -32601, "message": "method not found: " + str(method)}
-        out.write(json.dumps({"jsonrpc": "2.0", "id": m["id"], **reply}) + "\n")
-        out.flush()
+                m = json.loads(line)
+            except ValueError:
+                continue
+            if not isinstance(m, dict):
+                continue
+            method, p = m.get("method"), m.get("params") or {}
+            if method == "notifications/cancelled":
+                cancelled.add(p.get("requestId"))
+            if m.get("id") is None:
+                continue
+            if method == "initialize":
+                send(m["id"], result={"protocolVersion": p.get("protocolVersion") or "2024-11-05", "capabilities": {"tools": {}}, "serverInfo": {"name": "bridge_screen", "version": "1"}})
+            elif method == "ping":
+                send(m["id"], result={})
+            elif method == "tools/list":
+                send(m["id"], result={"tools": TOOLS})
+            elif method == "tools/call":
+                todo.put((m["id"], p))
+            else:
+                send(m["id"], error={"code": -32601, "message": "method not found: " + str(method)})
+        ended.set()
+        todo.put(None)
+
+    screen = Screen()
+    threading.Thread(target=read, daemon=True).start()
+    for id, p in iter(todo.get, None):
+        screen.stop = lambda: ended.is_set() or id in cancelled
+        try:
+            screen.check()
+            send(id, result={"content": call(screen, p.get("name"), p.get("arguments") or {})})
+        except Cancelled:
+            pass  # a cancelled call gets no answer
+        except Exception as e:
+            send(id, result={"content": [{"type": "text", "text": str(e) or type(e).__name__}], "isError": True})
 
 
 if __name__ == "__main__":
-    main()
+    if sys.argv[1:] == ["--keep"]:
+        folder = os.fsdecode(sys.stdin.buffer.readline().rstrip(b"\n"))
+        sys.stdin.buffer.read()
+        if os.path.basename(folder).startswith("cb-screen-"):
+            sweep(folder)
+    else:
+        sys.path.append(sys.argv[1])  # OpenDive, not through PYTHONPATH: what is opened would inherit it
+        main()
 `
 
 /** Where it lives: `<state>/desk/<version>/`. The version names everything that was installed, so a change reinstalls. */
@@ -293,11 +420,18 @@ export function deskPaths(stateDir) {
   const dir = path.join(root, version)
   return { root, dir, python: path.join(dir, 'venv/bin/python'), src: path.join(dir, 'opendive'), done: path.join(dir, 'done'), adapter: path.join(root, 'adapter.py'), on: path.join(root, 'on') }
 }
-export const deskInstalled = (p) => fs.existsSync(p.done) && fs.existsSync(p.python)
+/** `done` names the Python it was installed for: after a system upgrade to another one the libraries are not found. */
+export function deskInstalled(p) {
+  try {
+    return fs.readFileSync(p.done, 'utf8') === fs.realpathSync(p.python)
+  } catch {
+    return false
+  }
+}
 export const deskOn = (p) => fs.existsSync(p.on)
 
 /**
- * The session's `screen` server for its MCP file, or null while it is off or not installed. Read at every launch, so
+ * The session's `bridge_screen` server for its MCP file, or null while it is off or not installed. Read at every launch, so
  * turning it on or off needs no restart of the agent.
  */
 export function deskServer(stateDir, platform = process.platform) {
@@ -314,7 +448,7 @@ export function deskServer(stateDir, platform = process.platform) {
     fs.writeFileSync(tmp, ADAPTER, { mode: 0o600 })
     fs.renameSync(tmp, p.adapter)
   }
-  return { type: 'stdio', command: p.python, args: [p.adapter], env: { PYTHONPATH: p.src, PYTHONNOUSERSITE: '1' } }
+  return { type: 'stdio', command: p.python, args: ['-s', p.adapter, p.src] }
 }
 
 const runFile = (bin, argv, o = {}) =>
@@ -349,7 +483,7 @@ export async function installDesk(stateDir, { fetch: get = globalThis.fetch, run
   const pip = (...a) => run(p.python, ['-m', 'pip', 'install', '-q', '--disable-pip-version-check', '--no-deps', '--require-hashes', ...a])
   await pip('-r', file('build.txt', BUILD_REQUIREMENTS))
   await pip('--no-build-isolation', '-r', file('requirements.txt', REQUIREMENTS))
-  fs.writeFileSync(p.done, `${OPENDIVE.commit}\n`, { mode: 0o600 })
+  fs.writeFileSync(p.done, fs.realpathSync(p.python), { mode: 0o600 })
   return { already: false }
 }
 

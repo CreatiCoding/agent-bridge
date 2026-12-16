@@ -591,13 +591,34 @@ function discardsWork(c) {
 /**
  * What a call to the virtual screen (REQ-F-935) starts or types, to be judged as the shell command it may be: a
  * program started there runs as the person, and a terminal opened there runs what is typed. null for other calls.
- * All that one call types is one text, so a command split over several actions is read whole.
+ * All that one call types is one text, keys that write (enter, space, a letter) included, so a command split over
+ * several actions is read whole. What else comes between (a click, an arrow) may or may not start a new place to
+ * type: read both ways, the two one after the other.
  */
 export function screenWords(tool) {
   const input = tool?.input ?? {}
-  if (tool?.name === 'mcp__screen__open') return [input.command ?? []].flat().map(String).join(' ')
-  if (tool?.name === 'mcp__screen__act') return [input.actions ?? []].flat().map((a) => String(a?.text ?? '')).join('')
-  return null
+  if (tool?.name === 'mcp__bridge_screen__open') return [input.command ?? []].flat().map(String).join(' ')
+  if (tool?.name !== 'mcp__bridge_screen__act') return null
+  const read = (between) => {
+    let out = ''
+    for (const a of [input.actions ?? []].flat()) {
+      if (a?.kind === 'type') out += String(a.text ?? '')
+      else if (a?.kind === 'key') {
+        const raw = String(a.key ?? '')
+        const k = raw.toLowerCase().replace(/^shift\+(?=.)/, '')
+        if (['backspace', '\b', 'ctrl+h'].includes(k)) out = [...out].slice(0, -1).join('')
+        else if (['enter', 'return', '\n', '\r', 'ctrl+j', 'ctrl+m'].includes(k)) out += '\n'
+        else if (['space', ' ', 'tab', '\t'].includes(k)) out += ' '
+        else if ([...k].length === 1) out += k === raw.toLowerCase() ? k : k.toUpperCase()
+        else if (/^num\d$/.test(k)) out += k[3]
+        else out += between
+      } else if (a?.kind !== 'wait' && a?.kind !== 'move') out += between
+    }
+    return out
+  }
+  const joined = read('')
+  const apart = read('\n')
+  return joined === apart ? joined : `${joined}\n${apart}`
 }
 
 /**
@@ -610,7 +631,7 @@ export function bridgeSelfCall(tool) {
   if (onScreen !== null) return bridgeSelfCall({ name: 'Bash', input: { command: onScreen } })
   const name = String(tool?.name ?? '')
   const input = tool?.input ?? {}
-  const files = /\.claude-bridge\/(trust|localui)\b/
+  const files = /\.claude-bridge\/(trust|localui|desk)\b/
   if (name === 'Bash') {
     const c = String(input.command ?? '')
     if (files.test(c) || /\bagent\.mjs['"]?\s+(local|trust|screen)\b/.test(c)) return '맥 터미널 전용 동작(짝짓기·로컬 화면)'

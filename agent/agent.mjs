@@ -2178,9 +2178,9 @@ async function launchNow(sid, s, claudeArgs) {
   const mcpFile = path.join(promptsDir, `${sid}.mcp.json`)
   // alwaysLoad: Claude Code waits for this server (at most its 5 s connect limit) before the first turn, and keeps
   // its todos tool in the prompt instead of behind tool search (mcp.mjs ALWAYS_LOADED). Older versions ignore the key.
-  // `screen` (REQ-F-935): this session's own virtual screen, on a Linux machine where it was turned on.
+  // `bridge_screen` (REQ-F-935): this session's own virtual screen, on a Linux machine where it was turned on.
   const desk = deskServer(STATE_DIR)
-  writeJson(mcpFile, { mcpServers: { bridge: { type: 'stdio', alwaysLoad: true, command: process.execPath, args: [path.join(AGENT_DIR, 'mcp.mjs')], env: { CB_DELEGATE: `http://127.0.0.1:${config.port}/delegate?sid=${sid}`, CB_KEY_FILE: hookHeaderPath } }, ...(desk ? { screen: desk } : {}) } })
+  writeJson(mcpFile, { mcpServers: { bridge: { type: 'stdio', alwaysLoad: true, command: process.execPath, args: [path.join(AGENT_DIR, 'mcp.mjs')], env: { CB_DELEGATE: `http://127.0.0.1:${config.port}/delegate?sid=${sid}`, CB_KEY_FILE: hookHeaderPath } }, ...(desk ? { bridge_screen: desk } : {}) } })
   fs.chmodSync(mcpFile, 0o600)
   // The tools this process starts with: a session started before a tool was added does not have it until it is
   // reopened, and the page offers to reopen it (REQ-F-778, 할 일 정리).
