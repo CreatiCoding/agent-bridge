@@ -15,7 +15,7 @@
   },
   "packageManager": "yarn@4.18.0",
   "resolutions": {
-    "vite": "^6.4.5",
+    "vite": "^6.4.6",
     "lodash-es": "^4.18.1",
     "katex": "^0.18.2",
     "tar": "^8.0.0"
