@@ -25,7 +25,7 @@ function fakeDb() {
   return { rows, reads }
 }
 
-const src = stripTypeScriptTypes(fs.readFileSync(new URL('../../ui/src/lib/cache.ts', import.meta.url), 'utf8'), { mode: 'transform' })
+const src = stripTypeScriptTypes(fs.readFileSync(new URL('../../ui/src/lib/cache.ts', import.meta.url), 'utf8'))
 
 test('a conversation written again leaves the other 29 unread; the 31st drops only the oldest', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] })
