@@ -26,8 +26,21 @@ export interface Release {
 
 export const CHANGES: Release[] = [
   {
+    version: '1.583',
+    date: '2026-12-20',
+    changes: [
+      {
+        kind: 'fixed',
+        scope: ['ui'],
+        text: '폰에서 글자를 칠 때 몇 초마다 멈췄다가 한꺼번에 나오던 것: 대화를 이 기기에 저장할 때마다 둔 대화를 모두 읽던 것을 개수만 세게 했다.',
+        refs: ['REQ-F-068'],
+      },
+    ],
+  },
+  {
     version: '1.582',
     date: '2026-12-16',
+    commit: '8fefcea',
     changes: [
       {
         kind: 'fixed',

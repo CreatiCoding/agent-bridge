@@ -70,11 +70,19 @@ export async function dropLog(sid: string) {
   await run('readwrite', (s) => s.delete(sid))
 }
 
-/** Only the sessions opened most recently are kept. */
+/**
+ * Only the sessions opened most recently are kept. Counted first: reading every conversation to count them froze the
+ * page for 0.2 to 0.4 s after every write on a computer (four times that on a slow one), and what was typed meanwhile
+ * came out at once. Over the limit they are read one at a time.
+ */
 async function trim() {
-  const all = await run<Entry[]>('readonly', (s) => s.getAll())
-  if (!all || all.length <= KEEP_SESSIONS) return
-  for (const e of all.sort((a, b) => b.at - a.at).slice(KEEP_SESSIONS)) await run('readwrite', (s) => s.delete(e.sid))
+  if (((await run<number>('readonly', (s) => s.count())) ?? 0) <= KEEP_SESSIONS) return
+  const kept: { sid: string; at: number }[] = []
+  for (const sid of (await run<IDBValidKey[]>('readonly', (s) => s.getAllKeys())) ?? []) {
+    const e = await run<Entry>('readonly', (s) => s.get(sid))
+    if (e) kept.push({ sid: e.sid, at: e.at })
+  }
+  for (const e of kept.sort((a, b) => b.at - a.at).slice(KEEP_SESSIONS)) await run('readwrite', (s) => s.delete(e.sid))
 }
 
 // The list, as last seen, so the page draws it before the stream is up. Locked sessions arrive already blank.
