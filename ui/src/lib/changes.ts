@@ -26,8 +26,21 @@ export interface Release {
 
 export const CHANGES: Release[] = [
   {
+    version: '1.584',
+    date: '2026-12-20',
+    changes: [
+      {
+        kind: 'fixed',
+        scope: ['agent'],
+        text: '끝난 세션이 쌓일수록 에이전트가 CPU 를 쓰던 것: 끝난 세션의 터미널은 1.5초 대신 30초에 한 번만 확인한다. 다시 열면 바로 1.5초로 돌아간다.',
+        refs: ['REQ-F-386'],
+      },
+    ],
+  },
+  {
     version: '1.583',
     date: '2026-12-20',
+    commit: 'fcce252',
     changes: [
       {
         kind: 'fixed',

@@ -242,3 +242,19 @@ export const adapterPrefix = (file, q) => `BUN_OPTIONS=${q(`--preload ${file}`)}
 
 /** A screen that says claude saw no terminal and fell back to --print (the adapter did not load). */
 export const NO_TERMINAL = /no stdin data received|when used with --print|Input must be provided either through stdin/
+
+/**
+ * Whether a session's terminal is looked at now (REQ-F-386). Each look starts a `has-session` process, and ended
+ * sessions pile up: 76 of them kept a machine busy for nothing. Once ENDED_LOOKS looks in a row found no terminal,
+ * the next one waits ENDED_LOOK_MS. The first few stay quick, so one failed look does not leave a running session
+ * shown as ended for half a minute.
+ */
+export const ENDED_LOOKS = 3
+export const ENDED_LOOK_MS = 30_000
+export const lookDue = (s, now = Date.now()) => s.alive !== false || (s.endedLooks ?? 0) < ENDED_LOOKS || now - (s.lookedAt ?? 0) >= ENDED_LOOK_MS
+
+/** Writes down what a look found. The wait starts at a random point, so ended sessions are not all looked at at once. */
+export function looked(s, isAlive, now = Date.now(), random = Math.random) {
+  s.endedLooks = isAlive ? 0 : (s.endedLooks ?? 0) + 1
+  s.lookedAt = s.endedLooks === ENDED_LOOKS ? now - Math.floor(random() * ENDED_LOOK_MS) : now
+}

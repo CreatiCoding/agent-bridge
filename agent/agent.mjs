@@ -31,7 +31,7 @@ import { Trust, BgTracker, trustCli, modeOf, classOf, rebuild, hashesHold, textM
 import { LocalUi, localUiOf, localCli, hostOk as localHostOk, originOk as localOriginOk, FILE_HEADERS as LOCAL_FILE_HEADERS, localFiles, LOCAL_SEND_MAX, LOCAL_BODY_MAX } from './localui.mjs'
 import { DOC as LOCAL_DOC, SIG as LOCAL_SIG, BUNDLE as LOCAL_BUNDLE } from './localbundle.mjs'
 import { LocalFull, localFullOf, localFullCli, groupsStep, marksStep, Relay as LocalRelay, sseMessages, archOf as localFullArch, listenersOf, heldOnlyBy, portFree as localPortFree, helloOk as localHelloOk, readyBuild as localReadyBuild, setLocalFull, SEALED_LINES, newLink, resetLink, routeOf, refusedFor, lastLineAt } from './localfull.mjs'
-import { ZEROPTY, zeroptyPaths, zeroptyInstalled, installZeropty, muxOf, pickMux, needsZeropty, muxEnv, targetName, zeroptySock, legacyZeroptySock, sockOf, zeroptyEnv, ttyAdapterPath, writeTtyAdapter, adapterPrefix, NO_TERMINAL } from './mux.mjs'
+import { ZEROPTY, zeroptyPaths, zeroptyInstalled, installZeropty, muxOf, pickMux, needsZeropty, muxEnv, targetName, zeroptySock, legacyZeroptySock, sockOf, zeroptyEnv, ttyAdapterPath, writeTtyAdapter, adapterPrefix, NO_TERMINAL, lookDue, looked } from './mux.mjs'
 import { CLAUDE, isClaude, can, pickRunner, runnerBrief } from './runners.mjs'
 import { ExposureRunner, EXPOSURE_FIRST_MS, EXPOSURE_EVERY_MS } from './exposure.mjs'
 import { Adapters, adapterInput } from './adapters.mjs'
@@ -2108,6 +2108,7 @@ function quitText(sid, name, screen) {
 async function launch(sid, s, claudeArgs) {
   // While claude is being started its terminal may not exist yet: that is not a session that ended.
   s.launching = true
+  s.endedLooks = 0 // an ended session opened again is looked at often from now on
   try {
     await launchNow(sid, s, claudeArgs)
   } finally {
@@ -3303,8 +3304,8 @@ async function refresh(sid, s) {
 // ---------- the screen, watched ----------
 
 /**
- * One look at a session's terminal: is it alive, is something asking, is it stuck. Runs every STATUS_MS and
- * right after a hook that usually means a dialog.
+ * One look at a session's terminal: is it alive, is something asking, is it stuck. Runs every STATUS_MS (an ended
+ * session every ENDED_LOOK_MS, lookDue) and right after a hook that usually means a dialog.
  */
 async function watch(sid, s) {
   if (s.watching) return
@@ -3312,6 +3313,7 @@ async function watch(sid, s) {
   try {
     const isAlive = await alive(s)
     if (!isAlive && (s.refreshing || s.reviving || s.launching)) return
+    looked(s, isAlive)
     if (!isAlive) {
       if (s.alive !== false) {
         log('warn', 'session', `claude 가 끝남 (${muxOf(s)} 세션 없음)`, sid)
@@ -9118,7 +9120,9 @@ setInterval(async () => {
     for (const [sid, s] of sessions) {
       if (Date.now() - (s.statusAt ?? 0) >= STATUS_MS) {
         s.statusAt = Date.now()
-        await watch(sid, s)
+        // What is known is still said on time (a server that just linked waits for it): only the look waits.
+        if (lookDue(s)) await watch(sid, s)
+        else publish(sid, s)
       }
       await readPreview(sid, s)
       // Not waited for either: one folder of 36 repositories took 25 s (git and `gh pr view` per repository), and a
