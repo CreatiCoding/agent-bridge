@@ -260,6 +260,8 @@ function ToastItem({ t }: { t: Overlay['toasts'][number] }) {
 
 export const confirmDialog = (title: ReactNode, opts: { text?: ReactNode; ok?: string; cancel?: string; danger?: boolean } = {}) =>
   new Promise<boolean>((resolve) => setOv({ dialog: { kind: 'confirm', title, text: opts.text, ok: opts.ok ?? '확인', cancel: opts.cancel, danger: opts.danger, resolve } }))
+/** The title of the dialog that is up, if any (so a caller cancels only its own question). */
+export const dialogTitle = () => ov.dialog?.title
 /** Close the open dialog as if cancelled (a link inside it that goes elsewhere). */
 export function cancelDialog() {
   const d = ov.dialog

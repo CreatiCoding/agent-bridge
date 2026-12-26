@@ -4,6 +4,7 @@
 // the picture button, which is the only way on a phone) or dropped (8 at most). A line starting with / offers the session's skills and commands.
 // With 음성 입력 on (설정 → 음성), a microphone button turns 음성 모드 on: the box gives way to a panel that keeps
 // listening and gathers what is said, sent with one press (components/voice-mode.tsx); on a PC a key does the same.
+// The pencil beside it opens 그림판 (components/draw-pad.tsx): what is drawn goes as a picture.
 import { SlotSections } from './slot-parts'
 import { forwardRef, Fragment, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { get } from '../lib/api'
@@ -16,6 +17,7 @@ import { canPreview, getVoiceDevice, isVoiceKey, joinWords, KEY_LABEL, LiveListe
 import { inPane, splitHost, useSplitVoice } from '../lib/split'
 import { Button, Icon, IconButton, NO_AUTOFILL, useMedia } from '../kit'
 import { VoiceMode, type VoiceDraft } from './voice-mode'
+import { DrawPad, padOpenFor } from './draw-pad'
 import { openMenu, toast } from '../kit/overlay'
 import { featureOn } from '../lib/features'
 import { dispatch } from '../lib/actions'
@@ -427,6 +429,25 @@ export const Composer = forwardRef<ComposerHandle, { session: Session; history: 
     })
   }
 
+  // 그림판 (REQ-F-936): 첨부만 adds the drawing to the pictures; 보내기 adds it and, once it is in, sends as the
+  // send button does (through composer.submit), so the drawing goes with what is written and attached.
+  const [drawing, setDrawing] = useState(() => padOpenFor(session.id))
+  const sendDrawn = useRef(false)
+  // Not while a message is going: it took the pictures it had and empties the row once sent, the drawing with it.
+  const addDrawn = (img: { data: string; name: string }, thenSend: boolean) => {
+    if (submitting.current) return (toast('보내는 중이에요. 다 보낸 뒤에 다시 눌러 주세요'), false)
+    if (images.length >= 8) return (toast('그림은 한 번에 8장까지 보낼 수 있어요'), false)
+    setDrawing(false)
+    sendDrawn.current = thenSend
+    setImages((now) => [...now, img].slice(0, 8))
+    return true
+  }
+  useEffect(() => {
+    if (!sendDrawn.current) return
+    sendDrawn.current = false
+    void send()
+  }, [images])
+
   const empty = !text.trim() && !images.length && !videos.length
   // 대화 모드 (REQ-F-907): the answers, kept as one object while they are the same (a new one is read aloud).
   const talkProp = useMemo(() => (answers ? { answers } : undefined), [answers])
@@ -445,6 +466,11 @@ export const Composer = forwardRef<ComposerHandle, { session: Session; history: 
       ),
     },
     { id: 'chips', builtin: true, render: () => <div className="chips">{tools}</div> },
+    {
+      id: 'draw',
+      builtin: true,
+      render: () => <IconButton icon="edit" label="그림 그리기" className="glass-btn" onClick={() => setDrawing(true)} disabled={!!disabled || sending} />,
+    },
     ...(voiceOn
       ? [
           {
@@ -632,6 +658,7 @@ export const Composer = forwardRef<ComposerHandle, { session: Session; history: 
         </SlotContext.Provider>
       </div>
       )}
+      <DrawPad open={drawing} onClose={() => setDrawing(false)} onAttach={(img) => addDrawn(img, false)} onSend={(img) => addDrawn(img, true)} withText={!!text.trim()} keepKey={session.id} />
       <SlotSections slot="composer.status" ctx={slotCtx} className="slot-sections slot-composer slot-status" />
       <SlotSections slot="composer.after" ctx={slotCtx} className="slot-sections slot-composer" />
     </div>

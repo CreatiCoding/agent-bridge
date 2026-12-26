@@ -64,7 +64,7 @@ export const SLOTS = Object.keys(SLOT_KIND) as SlotName[]
 
 /** The page's own items of each slot, by id: what order, replace and hide may name (§7.1). */
 export const BUILTIN_IDS: Record<SlotName, readonly string[]> = {
-  'composer.actions': ['attach', 'chips', 'mic', 'send'],
+  'composer.actions': ['attach', 'chips', 'draw', 'mic', 'send'],
   'session.menu': [
     // page only (place "page")
     'split', 'split-add', 'split-full', 'split-leave', 'same-group', 'copy-path', 'screen', 'todos', 'doc',

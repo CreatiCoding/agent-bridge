@@ -13,7 +13,7 @@ test('slot 의 앞 6개와 내장 항목 id 가 설계(§7.1)와 같다', () => 
   assert.deepEqual([...SLOTS].slice(0, 6), ['composer.actions', 'session.menu', 'session-list.row.badges', 'settings.section', 'app.rail.items', 'app.menu.items'])
   assert.deepEqual([...BUILTIN_IDS['app.rail.items']], ['logo', 'sidebar', 'new', 'search', 'usage', 'localfull', 'report', 'bell', 'settings', 'account'])
   assert.deepEqual([...BUILTIN_IDS['app.menu.items']], ['new', 'new-group', 'view-group', 'view-recent', 'settings', 'report', 'account', 'logout'])
-  assert.deepEqual([...BUILTIN_IDS['composer.actions']], ['attach', 'chips', 'mic', 'send'])
+  assert.deepEqual([...BUILTIN_IDS['composer.actions']], ['attach', 'chips', 'draw', 'mic', 'send'])
   assert.deepEqual([...BUILTIN_IDS['session-list.row.badges']], ['state', 'slack', 'delegated', 'runner'])
   for (const id of ['place', 'resume', 'rename', 'remove', 'group', 'refresh', 'todos', 'compact', 'fork', 'lightfork', 'trim-log', 'move-host', 'move-account', 'move-cwd', 'lock', 'favorite', 'rest', 'log', 'end', 'trash', 'split', 'screen', 'doc'])
     assert.ok(BUILTIN_IDS['session.menu'].includes(id), id)
@@ -63,7 +63,7 @@ test('세션 메뉴: 모든 내장 항목에 id, 페이지 항목도 sessionMenu
 
 test('입력칸·행 배지·설정 탭이 slot 을 지난다', () => {
   const c = read('ui/src/components/composer.tsx')
-  for (const id of ['attach', 'chips', 'mic', 'send']) assert.match(c, new RegExp(`id: '${id}',\\s+builtin: true`), id)
+  for (const id of ['attach', 'chips', 'draw', 'mic', 'send']) assert.match(c, new RegExp(`id: '${id}',\\s+builtin: true`), id)
   assert.match(c, /resolve<Action>\('composer\.actions'/)
   assert.match(c, /useMedia\('\(max-width: 479px\)'\)/)
   assert.match(read('ui/src/components/session-list.tsx'), /resolve<RowBadge>\('session-list\.row\.badges'/)

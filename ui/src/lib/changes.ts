@@ -26,8 +26,21 @@ export interface Release {
 
 export const CHANGES: Release[] = [
   {
+    version: '1.585',
+    date: '2026-12-26',
+    changes: [
+      {
+        kind: 'added',
+        scope: ['ui'],
+        text: '그림판: 입력칸의 마이크 앞 연필 버튼을 누르면 손가락·펜·마우스로 그리는 판이 열린다. 색 다섯·굵기 셋·지우개·되돌리기. 보내기는 그림(PNG, 긴 변 1,568px)을 입력칸의 글과 함께 바로 보내고, 첨부만은 첨부 줄에 둔다.',
+        refs: ['REQ-F-936', 'REQ-F-824'],
+      },
+    ],
+  },
+  {
     version: '1.584',
     date: '2026-12-20',
+    commit: '178b0a5',
     changes: [
       {
         kind: 'fixed',

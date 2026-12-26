@@ -474,7 +474,7 @@ export interface SlotItems {
 
 /** The page's own items, which order, replace and hide may name. */
 export interface BuiltinIds {
-  'composer.actions': 'attach' | 'chips' | 'mic' | 'send'
+  'composer.actions': 'attach' | 'chips' | 'draw' | 'mic' | 'send'
   'session.menu':
     | 'split' | 'split-add' | 'split-full' | 'split-leave' | 'same-group' | 'copy-path' | 'screen' | 'todos' | 'doc'
     | 'place' | 'resume' | 'rename' | 'remove'

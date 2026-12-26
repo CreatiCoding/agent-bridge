@@ -6371,3 +6371,51 @@ body.group-sorting * {
   color: inherit;
   border-radius: 2px;
 }
+
+/* 그림판 (REQ-F-936): the board fills the sheet's width; its shape is set when it opens (draw-pad.tsx). No page
+   scroll, text selection or callout while drawing with a finger. */
+.draw-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.draw-colors {
+  display: flex;
+  gap: 6px;
+}
+.draw-color {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 2px solid var(--line-strong);
+  padding: 0;
+  cursor: pointer;
+}
+.draw-color.on {
+  outline: 2px solid var(--accent, #c4704a);
+  outline-offset: 2px;
+}
+.draw-erase.on {
+  background: var(--bubble);
+  box-shadow: inset 0 0 0 2px var(--line-strong);
+}
+.draw-board {
+  display: block;
+  width: 100%;
+  margin: 0 auto;
+  border-radius: 12px;
+  border: 1px solid var(--line-strong);
+  background: #fff;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  cursor: crosshair;
+}
+.draw-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
