@@ -26,8 +26,21 @@ export interface Release {
 
 export const CHANGES: Release[] = [
   {
+    version: '1.586',
+    date: '2026-12-28',
+    changes: [
+      {
+        kind: 'fixed',
+        scope: ['agent'],
+        text: '서버가 꺼져 있을 때 뜬 헤드리스 브라우저가 서버가 살아난 뒤에도 최대 10분 동안 연동하지 않던 것: 연동하지 않은 동안 5초마다 서버를 확인하고, 살아나면 바로 다시 띄운다.',
+        refs: ['REQ-F-937', 'REQ-F-094'],
+      },
+    ],
+  },
+  {
     version: '1.585',
     date: '2026-12-26',
+    commit: '16a7061',
     changes: [
       {
         kind: 'added',

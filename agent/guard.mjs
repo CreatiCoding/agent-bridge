@@ -2703,3 +2703,24 @@ const guardPages = async (page) => {
   return { open, quiet, narrow, stop }
 }`
 }
+
+/**
+ * One look at the server while the headless browser is not linked (REQ-F-937). Only a server that was seen down and
+ * then answered twice in a row asks for a restart: the second look leaves a page that did load the time to link.
+ */
+export function siteBack(state, up) {
+  if (!up) return { down: true, ups: 0, restart: false }
+  if (!state.down) return { down: false, ups: 0, restart: false }
+  const ups = state.ups + 1
+  return ups >= 2 ? { down: false, ups: 0, restart: true } : { down: true, ups, restart: false }
+}
+/** Whether the server answers. A gateway's 5xx is down; a sign-in proxy's redirect or 401 is up. */
+export async function siteAnswers(site, get = fetch) {
+  try {
+    const r = await get(`${site}/api/health`, { redirect: 'manual', signal: AbortSignal.timeout(4_000) })
+    r.body?.cancel().catch(() => {})
+    return r.status < 500
+  } catch {
+    return false
+  }
+}

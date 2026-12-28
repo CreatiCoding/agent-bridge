@@ -18,7 +18,7 @@ import { mainColumn } from './split.mjs'
 import { cacheStatus, countLine, emptyCache, trimTranscript } from './cache.mjs'
 import { sessionPlugins, SkillLineReader, githubAccounts } from './plugins.mjs'
 import { availableSkills, skillMenu, SkillUsage } from './skills.mjs'
-import { bridgeSelfCall, siteLogin, chromeArgs, snapshotUserAgent, snapshotImageUrls, snapshotSheetUrls, cssReady, cssImports, cssImageUrls, SNAPSHOT_CSS_ONE_MAX, SNAPSHOT_CSS_ALL_MAX, SNAPSHOT_IMG_ALL_MAX, SNAPSHOT_IMG_TYPES, SNAPSHOT_IMG_BIG, SNAPSHOT_BIG_COUNT, imageSize, bigSizes, egoSnapshotScript, egoSnapshotResult, SNAPSHOT_VIEW_W, SNAPSHOT_VIEW_H, SNAPSHOT_WIDE_W, SNAPSHOT_WIDE_H, SnapCache, snapCacheOf, snapPayload, snapPieces, snapGuardOf, urlRefusal, guardedGet, snapProxy, chromeErrorPage, PRIVATE_WHY, clearSnapCache, snapLogText, safeDirName, safeConvId, insideAny, readPlain, writePlain, GIT_SAFE, manifestSigned, keyPrint, retireKey, browserApp, keyRotateDue, KEY_ROTATE_MS, noteRekey, noteTook, rekeyResult, cpuBusy, hookList, runHook, macMemUsed, linuxMemUsed, macBattery, linuxBattery, diskUse, diskCaches, trashDir, guardedDirs, diskTrashable, outerMount, outerTrashDir, diskScanWhy, duBytes, parseWorktrees, worktreeWhy, worktreeSessions, CLONE_DIR_RE, userXDir, cloneWhy, cloneEntries, removeClone, openClones, dockerLeftovers, SHARED_PROBE_SCRIPT, SHARED_PROBE_MS, fsTypeKind, macMountKind, sharedDiskOf, sharedOnly, ignoredDirs, personalDir, personalDirs, duItems, apfsVolumes, snapshotCount, lastCwd, riskyCall, SUDO_WHY, SUDO_WINDOW_MS, sudoWrapper, askpassScript, tailOf, sessionPrompt, systemdUnit, updatePolicyOf, updatePolicyError, updateDue, cleanRouting, routingAgents, routingShell, DAY_MS, TIDY_MS, TIDY_FIRST_MS, tidyPolicyOf, idleStopWhy, restAct, folderTidyWhy, transcriptTidyWhy, lastHumanLine, lastTurnLine, lastAnyLine, tidyNoticeText, tidyStoppedText, madeDirWhy, restStoppedText, folderHeld, sharedRootCheck, sharedInside, sharedMake, rebootPolicyOf, rebootPolicyError, rebootWhy, rebootBlockers, rebootPreflight, chromeCloneDir, CHROME_QUIT_SIGNAL, rebootPhase, rebootWatchOf, launchctlList, rebootSummary, bootTimeFrom } from './guard.mjs'
+import { bridgeSelfCall, siteBack, siteAnswers, siteLogin, chromeArgs, snapshotUserAgent, snapshotImageUrls, snapshotSheetUrls, cssReady, cssImports, cssImageUrls, SNAPSHOT_CSS_ONE_MAX, SNAPSHOT_CSS_ALL_MAX, SNAPSHOT_IMG_ALL_MAX, SNAPSHOT_IMG_TYPES, SNAPSHOT_IMG_BIG, SNAPSHOT_BIG_COUNT, imageSize, bigSizes, egoSnapshotScript, egoSnapshotResult, SNAPSHOT_VIEW_W, SNAPSHOT_VIEW_H, SNAPSHOT_WIDE_W, SNAPSHOT_WIDE_H, SnapCache, snapCacheOf, snapPayload, snapPieces, snapGuardOf, urlRefusal, guardedGet, snapProxy, chromeErrorPage, PRIVATE_WHY, clearSnapCache, snapLogText, safeDirName, safeConvId, insideAny, readPlain, writePlain, GIT_SAFE, manifestSigned, keyPrint, retireKey, browserApp, keyRotateDue, KEY_ROTATE_MS, noteRekey, noteTook, rekeyResult, cpuBusy, hookList, runHook, macMemUsed, linuxMemUsed, macBattery, linuxBattery, diskUse, diskCaches, trashDir, guardedDirs, diskTrashable, outerMount, outerTrashDir, diskScanWhy, duBytes, parseWorktrees, worktreeWhy, worktreeSessions, CLONE_DIR_RE, userXDir, cloneWhy, cloneEntries, removeClone, openClones, dockerLeftovers, SHARED_PROBE_SCRIPT, SHARED_PROBE_MS, fsTypeKind, macMountKind, sharedDiskOf, sharedOnly, ignoredDirs, personalDir, personalDirs, duItems, apfsVolumes, snapshotCount, lastCwd, riskyCall, SUDO_WHY, SUDO_WINDOW_MS, sudoWrapper, askpassScript, tailOf, sessionPrompt, systemdUnit, updatePolicyOf, updatePolicyError, updateDue, cleanRouting, routingAgents, routingShell, DAY_MS, TIDY_MS, TIDY_FIRST_MS, tidyPolicyOf, idleStopWhy, restAct, folderTidyWhy, transcriptTidyWhy, lastHumanLine, lastTurnLine, lastAnyLine, tidyNoticeText, tidyStoppedText, madeDirWhy, restStoppedText, folderHeld, sharedRootCheck, sharedInside, sharedMake, rebootPolicyOf, rebootPolicyError, rebootWhy, rebootBlockers, rebootPreflight, chromeCloneDir, CHROME_QUIT_SIGNAL, rebootPhase, rebootWatchOf, launchctlList, rebootSummary, bootTimeFrom } from './guard.mjs'
 import { prepareAccountDir, syncAccountConfig, newAccountId, safeAccountId, accountName, loginUrlOf, safeLoginCode, authOf, accountHashOf, sameAccountOf, loginCommand, loginResult, maskLogin, LOGIN_WAIT_S, copySessionState, keychainService, linkPath, linkDirWhy, linkCandidates, linkedAuth, linkedSettingsNotes, realNative } from './accounts.mjs'
 import { transcribe as voiceTranscribe, LocalWhisper, voiceStatus } from './voice.mjs'
 import { MacTranslator, canTranslate } from './translate.mjs'
@@ -8533,6 +8533,37 @@ async function heal() {
   }
 }
 if (!doctorOnly && !serviceCmd && !linkOnly && !awakeCmd) setInterval(() => heal().catch((e) => log('error', 'heal', e.message)), HEAL_MS).unref()
+
+// A headless browser opened while the server was down (both came up after a power cut) stays on the gateway's error
+// page: no relay runs there, so nothing on the page retries. While it is not linked the agent asks the server itself,
+// and starts the browser again as soon as the server is back (REQ-F-937), without waiting for heal()'s ten minutes.
+const SITE_LOOK_MS = 5_000
+const SITE_LOOK_SLOW_MS = 30_000
+let siteLook = { child: null, down: false, ups: 0 }
+let siteLookAt = 0
+let siteLooking = false
+const waitsForSite = () => !!config.background && !!bg.child && !bg.visible && !(client && clientBg) && !siteBlocked()
+async function lookAtSite() {
+  if (siteLooking) return
+  if (!waitsForSite()) return void (siteLook = { child: null, down: false, ups: 0 })
+  const child = bg.child
+  if (siteLook.child !== child) siteLook = { child, down: false, ups: 0 }
+  // Not linked for long with the server up (signed out): restarting would not help, so it is asked less often.
+  const every = siteLook.down || Date.now() - bg.startedAt < 120_000 ? SITE_LOOK_MS : SITE_LOOK_SLOW_MS
+  if (Date.now() - siteLookAt < every - 500) return
+  siteLookAt = Date.now()
+  siteLooking = true
+  const up = await siteAnswers(config.site)
+  siteLooking = false
+  if (bg.child !== child || !waitsForSite()) return
+  const next = siteBack(siteLook, up)
+  siteLook = { child, down: next.down, ups: next.ups }
+  if (!next.restart) return
+  // Only once the old Chrome is gone: started sooner, the closing one would be taken over as if it were running.
+  stopBackground().then(startBackground)
+  repaired('background', '서버가 다시 살아나 헤드리스 브라우저를 바로 다시 띄움')
+}
+if (!doctorOnly && !serviceCmd && !linkOnly && !awakeCmd) setInterval(() => lookAtSite().catch((e) => log('error', 'heal', e.message)), SITE_LOOK_MS).unref()
 if (!doctorOnly && !serviceCmd && !linkOnly && !awakeCmd) setInterval(autoRotateKey, KEY_ROTATE_CHECK_MS).unref()
 
 /**
